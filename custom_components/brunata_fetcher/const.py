@@ -35,6 +35,7 @@ CONF_SPREAD_MONTHS: Final = "spread_months"
 CONF_NOTIFY: Final = "notify"
 CONF_TAKE_OVER: Final = "take_over"
 CONF_TOOK_OVER: Final = "took_over"
+CONF_STOP_ADDON: Final = "stop_addon"
 
 EXTRA_LAST_MONTH: Final = "last_month"
 EXTRA_PREVIOUS_FORECAST: Final = "previous_forecast"

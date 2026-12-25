@@ -2,19 +2,24 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from datetime import date
 import json
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+from aiohttp.test_utils import TestClient
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.auth.models import User
+from homeassistant.components.frontend.storage import async_user_store
 from homeassistant.components.recorder import Recorder
 from homeassistant.config_entries import SOURCE_RECONFIGURE, SOURCE_USER
-from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, CONF_URL
+from homeassistant.const import CONF_EMAIL, CONF_LANGUAGE, CONF_PASSWORD, CONF_URL
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
 import pytest
 
 from custom_components.brunata_fetcher import config_flow
@@ -34,6 +39,7 @@ from custom_components.brunata_fetcher.const import (
     CONF_UNITS,
     DOMAIN,
 )
+from custom_components.brunata_fetcher.language import LANGUAGES
 
 from .common import MockConfigEntry
 from .conftest import ALL_EXTRAS, ALL_METERS, defaults, in_sections
@@ -69,7 +75,7 @@ async def test_full_setup(hass: HomeAssistant, portal: FakePortal) -> None:
     result = await _configure(hass, result, CREDENTIALS)
     assert result["step_id"] == "data"
     placeholders = result["description_placeholders"]
-    assert "Heating (kWh): **3100 kWh**" in placeholders["values"]
+    assert "Heating (kWh): **3,100 kWh**" in placeholders["values"]
     assert "Hot water (m³): **15.83 m³**" in placeholders["values"]
     assert placeholders["periods"] == "3"
     assert placeholders["start"] == "2024-07-01"
@@ -77,6 +83,7 @@ async def test_full_setup(hass: HomeAssistant, portal: FakePortal) -> None:
         CONF_LIGHT: False,
         CONF_METERS: ALL_METERS,
         CONF_EXTRAS: ALL_EXTRAS,
+        CONF_LANGUAGE: "auto",
         CONF_IMPORT_HISTORY: True,
         CONF_SPREAD_MONTHS: False,
         CONF_NOTIFY: True,
@@ -116,6 +123,7 @@ async def test_full_setup(hass: HomeAssistant, portal: FakePortal) -> None:
         CONF_LIGHT: False,
         CONF_METERS: ["hz01_kwh", "ww01_native"],
         CONF_EXTRAS: ["previous_forecast"],
+        CONF_LANGUAGE: "auto",
         CONF_IMPORT_HISTORY: False,
         CONF_SPREAD_MONTHS: False,
         CONF_NOTIFY: True,
@@ -142,7 +150,7 @@ async def test_groups(
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     options = await hass.config_entries.options.async_init(entry.entry_id)
-    sensors = [CONF_LIGHT, CONF_METERS, CONF_EXTRAS]
+    sensors = [CONF_LIGHT, CONF_METERS, CONF_EXTRAS, CONF_LANGUAGE]
     history = [CONF_IMPORT_HISTORY, CONF_SPREAD_MONTHS]
     updates = [CONF_NOTIFY, CONF_SCAN_INTERVAL_HOURS]
     for result, flow, step, statistics in (
@@ -172,6 +180,87 @@ async def test_groups(
             assert {"no_meter_selected", "nothing_measured"} <= set(texts["error"])
 
 
+@pytest.mark.parametrize("language", ["de", "en"])
+def test_languages_have_names(language: str) -> None:
+    """Every language that can be chosen has a name in the dialogs."""
+    path = Path(config_flow.__file__).parent / f"translations/{language}.json"
+    options = json.loads(path.read_text(encoding="utf-8"))["selector"]["language"]
+    assert tuple(options["options"]) == LANGUAGES
+
+
+@pytest.mark.parametrize(
+    ("profile", "browser", "system", "heating"),
+    [
+        ({"language": "de"}, "en-US,en;q=0.9", "en", "Heizung"),
+        ({"language": "en"}, "de", "de", "Heating"),
+        ({"language": "fr"}, "de", "de", "Heating"),
+        ({"number_format": "comma"}, "de-AT;q=1.0,en;q=0.5", "en", "Heizung"),
+        (None, "en-US,en;q=0.9,de;q=0.8", "de", "Heating"),
+        (None, "", "de", "Heizung"),
+    ],
+    ids=[
+        "profile de",
+        "profile en",
+        "no translation",
+        "profile without language",
+        "browser",
+        "nothing known",
+    ],
+)
+async def test_dialog_language(
+    hass: HomeAssistant,
+    portal: FakePortal,
+    entry: MockConfigEntry,
+    hass_client: Callable[..., Awaitable[TestClient]],
+    hass_admin_user: User,
+    profile: dict[str, str] | None,
+    browser: str,
+    system: str,
+    heating: str,
+) -> None:
+    """Names in the dialogs have the language of the texts around them."""
+    hass.config.language = system
+    hass.config_entries.async_update_entry(entry, unique_id="host_other")
+    await hass.config_entries.async_setup(entry.entry_id)
+    assert await async_setup_component(hass, "config", {})
+    await hass.async_block_till_done()
+    if profile:
+        store = await async_user_store(hass, hass_admin_user.id)
+        await store.async_set_item("language", profile)
+    client = await hass_client()
+
+    async def _post(path: str, data: dict[str, Any]) -> dict[str, Any]:
+        response = await client.post(
+            f"/api/config/config_entries/{path}",
+            json=data,
+            headers={"Accept-Language": browser},
+        )
+        assert response.status == 200
+        return await response.json()
+
+    def _meters(result: dict[str, Any]) -> list[str]:
+        [sensors] = [g for g in result["data_schema"] if g["name"] == "sensors"]
+        [meters] = [f for f in sensors["schema"] if f["name"] == CONF_METERS]
+        return [option["label"] for option in meters["selector"]["select"]["options"]]
+
+    result = await _post("flow", {"handler": DOMAIN})
+    result = await _post(f"flow/{result['flow_id']}", {CONF_PORTAL: "munich"})
+    portal.failures["CumuConsumptionMonSet"] = (500, FakePortal.error("X"))
+    result = await _post(f"flow/{result['flow_id']}", CREDENTIALS)
+    assert result["step_id"] == "data"
+    texts = result["description_placeholders"]
+    german = heating == "Heizung"
+    value = "3.100" if german else "3,100"
+    assert f"- {heating} (kWh): **{value} kWh**" in texts["values"]
+    assert texts["start"] == ("01.07.2024" if german else "2024-07-01")
+    assert texts["end"] == ("30.11.2026" if german else "2026-11-30")
+    adjusted = {"Heizung": "witterungsbereinigt", "Heating": "weather adjusted"}
+    assert texts["missing"] == f"{heating} (kWh, {adjusted[heating]})"
+    assert _meters(result)[0] == f"{heating} (kWh)"
+    options = await _post("options/flow", {"handler": entry.entry_id})
+    assert _meters(options)[0] == f"{heating} (kWh)"
+
+
 async def test_light_mode(hass: HomeAssistant, portal: FakePortal) -> None:
     """It needs a measured value and remembers the additional sensors."""
     result = await _configure(hass, await _to_account(hass), CREDENTIALS)
@@ -180,6 +269,7 @@ async def test_light_mode(hass: HomeAssistant, portal: FakePortal) -> None:
     result = await _configure(hass, result, adjusted)
     assert result["errors"] == {"sensors": "nothing_measured"}
     assert defaults(result)[CONF_LIGHT] is True
+    assert defaults(result, {CONF_LIGHT: False})[CONF_EXTRAS] == ALL_EXTRAS
     result = await _configure(hass, result, in_sections(data))
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["options"][CONF_METERS] == ALL_METERS
@@ -202,11 +292,41 @@ async def test_light_mode(hass: HomeAssistant, portal: FakePortal) -> None:
     adjusted = in_sections({**data, CONF_METERS: ["hz01_kwh_adjusted"]})
     result = await options.async_configure(result["flow_id"], adjusted)
     assert result["errors"] == {"sensors": "nothing_measured"}
-    data = in_sections({**data, CONF_LIGHT: False})
-    await options.async_configure(result["flow_id"], data)
+    data = {**data, CONF_LIGHT: False, CONF_EXTRAS: ["previous_forecast"]}
+    await options.async_configure(result["flow_id"], in_sections(data))
     await hass.async_block_till_done()
     assert hass.states.get("sensor.brudirekt_heating_forecast")
     assert hass.states.get("sensor.brudirekt_heating_weather_adjusted")
+
+    # The dialog does not send hidden fields.
+    result = await options.async_init(entry.entry_id)
+    data = {**defaults(result), CONF_LIGHT: True}
+    del data[CONF_EXTRAS]
+    await options.async_configure(result["flow_id"], in_sections(data))
+    await hass.async_block_till_done()
+    assert entry.options[CONF_LIGHT] is True
+    assert entry.options[CONF_EXTRAS] == ["previous_forecast"]
+
+
+@pytest.mark.skipif(
+    config_flow.VisibleOptional is None, reason="needs Home Assistant 2026.11"
+)
+async def test_extras_hidden_in_light_mode(
+    hass: HomeAssistant, portal: FakePortal, entry: MockConfigEntry
+) -> None:
+    """Only the additional sensors disappear, in both dialogs."""
+    hass.config_entries.async_update_entry(entry, unique_id="host_other")
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    setup = await _configure(hass, await _to_account(hass), CREDENTIALS)
+    options = await hass.config_entries.options.async_init(entry.entry_id)
+    for result in (setup, options):
+        assert {
+            str(field): field.visible
+            for group in result["data_schema"].schema.values()
+            for field in group.schema.schema
+            if getattr(field, "visible", None) is not None
+        } == {CONF_EXTRAS: {"field": CONF_LIGHT, "value": False}}
 
 
 async def test_abandoned_dialog(hass: HomeAssistant, portal: FakePortal) -> None:
@@ -230,7 +350,7 @@ async def test_rooms_only_offered_if_present(
     portal.series[("XY01", False)] = ([1.0] * 12, "ABC", "Stk")
     result = await _configure(hass, await _to_account(hass), CREDENTIALS)
     assert result["description_placeholders"]["values"] == (
-        "- Heating 2 (Einh.): **110 Einh.**\n- Consumption XY01 (Stk): **11 Stk**"
+        "- Heating 2 (Einh.): **110.0 Einh.**\n- Consumption XY01 (Stk): **11.0 Stk**"
     )
     result = await _configure(
         hass,
@@ -392,8 +512,8 @@ async def test_setup_in_january(
     freezer.move_to("2027-01-10 12:00:00")
     result = await _configure(hass, await _to_account(hass), CREDENTIALS)
     values = result["description_placeholders"]["values"]
-    assert "Heating (kWh): **3750 kWh**" in values
-    assert "Cold water (m³): **36.4 m³**" in values
+    assert "Heating (kWh): **3,750 kWh**" in values
+    assert "Cold water (m³): **36.40 m³**" in values
     selected = defaults(result)
     assert selected[CONF_METERS] == ALL_METERS
     assert {"previous_forecast", "property_percent", "rooms", "rooms_adjusted"} <= set(

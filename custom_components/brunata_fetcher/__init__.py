@@ -27,8 +27,14 @@ from .const import (
 )
 from .coordinator import BrunataConfigEntry, BrunataCoordinator, storage
 from .history import HistoryWriter
+from .language import async_chosen_texts
 from .sensor import create_sensors
-from .takeover import async_take_over, room_slug
+from .takeover import (
+    async_check_addon,
+    async_take_over,
+    async_watch_addon,
+    room_slug,
+)
 
 PLATFORMS = [Platform.BUTTON, Platform.SENSOR]
 # Home Assistant saves the entry after a second, but new entities up to three
@@ -49,6 +55,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BrunataConfigEntry) -> b
         entry,
         create_client(hass, entry.data[CONF_BASE_URL], entry.data[CONF_SAP_CLIENT]),
     )
+    coordinator.texts = await async_chosen_texts(hass, entry.options)
     if not await coordinator.async_restore():
         await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
@@ -68,6 +75,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: BrunataConfigEntry) -> b
             entry, data={**entry.data, CONF_TOOK_OVER: True}
         )
         _finish_takeover_later(hass, entry)
+    if entry.data.get(CONF_TOOK_OVER):
+        async_watch_addon(hass, entry)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _arrange_devices(hass, entry, areas)
@@ -88,6 +97,7 @@ def _finish_takeover_later(hass: HomeAssistant, entry: BrunataConfigEntry) -> No
         hass.config_entries.async_update_entry(
             entry, data={k: v for k, v in entry.data.items() if k != CONF_TAKE_OVER}
         )
+        async_check_addon(hass, entry)
 
     entry.async_on_unload(async_call_later(hass, _TAKEOVER_SAVED_SECONDS, _finish))
 

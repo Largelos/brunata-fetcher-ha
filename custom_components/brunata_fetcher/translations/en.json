@@ -39,12 +39,14 @@
             "data": {
               "light": "Light mode: measured values only, one device",
               "meters": "Consumption sensors",
-              "extras": "Additional sensors"
+              "extras": "Additional sensors",
+              "language": "Language of the sensors"
             },
             "data_description": {
-              "light": "On: All sensors are in a single device, without devices for each meter and room. There are only the consumption sensors selected below, without weather adjusted values. \"Additional sensors\" only apply when this is off. You can switch at any time.",
+              "light": "On: All sensors are in a single device, without devices for each meter and room. There are only the consumption sensors selected below, without weather adjusted values. There are no additional sensors then, but your selection is remembered. You can switch at any time.",
               "meters": "Consumption since the start of the billing period, suitable for the energy dashboard.",
-              "extras": "Only data your account actually has is listed."
+              "extras": "Only data your account actually has is listed.",
+              "language": "Applies to the names of sensors and devices and to notifications. Existing entity ids stay the same. You can change the language of this dialog in your Home Assistant profile."
             }
           },
           "history": {
@@ -73,13 +75,15 @@
       },
       "takeover": {
         "title": "Replace the add-on",
-        "description": "Entities of a \"Brunata Fetcher\" add-on were found (add-on value → portal value):\n\n{entities}\n\n**Stop the add-on now and disable \"Start on boot\"**, otherwise it creates its entities again. New sensors then get the same entity ids, so dashboards, automations, history and statistics continue. Entities marked with ✗ are removed.\n\nChristoph Hornung's add-on includes an estimate for the current month in its values. They are higher than in the portal then. That is no problem.",
+        "description": "Entities of a \"Brunata Fetcher\" add-on were found (add-on value → portal value):\n\n{entities}\n\n**The add-on has to be stopped and \"Start on boot\" disabled**, otherwise it creates its entities again. New sensors get the same entity ids, so dashboards, automations, history and statistics continue. Entities marked with ✗ are removed.\n\nChristoph Hornung's add-on includes an estimate for the current month in its values. They are higher than in the portal then. That is no problem.",
         "data": {
           "take_over": "Continue the entities of the add-on",
-          "rewrite_statistics": "Adjust the existing statistics"
+          "stop_addon": "Stop the add-on and disable its start on boot",
+          "rewrite_statistics": "Adjust existing statistics"
         },
         "data_description": {
           "take_over": "On: The new sensors replace the entities of the add-on and keep their entity ids. Off: Both run side by side, for example to compare them.",
+          "stop_addon": "On: This is done as soon as you confirm. The add-on stays installed. Off: You stop it yourself.",
           "rewrite_statistics": "Affects statistics that existed before this integration, e.g. from the add-on. On: They are replaced by the values of the portal, and missing months are added. Off: They stay as they are and no history is added to them. Create a backup first, otherwise the old values are lost."
         }
       },
@@ -100,7 +104,8 @@
       "nothing_selected": "Select at least one entry.",
       "no_meter_selected": "Select at least one consumption sensor.",
       "nothing_measured": "There are no weather adjusted values in light mode. Select at least one other consumption sensor.",
-      "incomplete": "The portal did not answer correctly for: {missing}. Close this dialog and start again, or continue without this data. You can add it later: *Reconfigure* in the menu (⋮) of the integration checks the account again."
+      "incomplete": "The portal did not answer correctly for: {missing}. Close this dialog and start again, or continue without this data. You can add it later: *Reconfigure* in the menu (⋮) of the integration checks the account again.",
+      "addon_not_stopped": "The add-on could not be stopped. Nothing has been set up yet. Try again, or stop the add-on yourself in \"Settings → Apps\" and turn off \"Stop the add-on and disable its start on boot\" here."
     },
     "abort": {
       "already_configured": "This account is already set up.",
@@ -123,12 +128,14 @@
             "data": {
               "light": "Light mode: measured values only, one device",
               "meters": "Consumption sensors",
-              "extras": "Additional sensors"
+              "extras": "Additional sensors",
+              "language": "Language of the sensors"
             },
             "data_description": {
-              "light": "On: All sensors are in a single device, without devices for each meter and room. There are only the consumption sensors selected below, without weather adjusted values. \"Additional sensors\" only apply when this is off. You can switch at any time.",
+              "light": "On: All sensors are in a single device, without devices for each meter and room. There are only the consumption sensors selected below, without weather adjusted values. There are no additional sensors then, but your selection is remembered. You can switch at any time.",
               "meters": "Consumption since the start of the billing period, suitable for the energy dashboard.",
-              "extras": "Only data your account actually has is listed. Something missing? *Reconfigure* in the menu (⋮) of the integration checks the account again."
+              "extras": "Only data your account actually has is listed. Something missing? *Reconfigure* in the menu (⋮) of the integration checks the account again.",
+              "language": "Applies to the names of sensors and devices and to notifications. Existing entity ids stay the same. You can change the language of this dialog in your Home Assistant profile."
             }
           },
           "history": {
@@ -184,6 +191,13 @@
         "property_percent_month": "Comparison with the property for the last month alone",
         "rooms": "Consumption per room",
         "rooms_adjusted": "Consumption per room, weather adjusted"
+      }
+    },
+    "language": {
+      "options": {
+        "auto": "Same as Home Assistant",
+        "de": "Deutsch",
+        "en": "English"
       }
     }
   },
@@ -393,7 +407,7 @@
     },
     "addon_still_active": {
       "title": "The Brunata Fetcher add-on is still active",
-      "description": "The add-on has created its entities again although this integration has replaced them. Stop the add-on, disable \"Start on boot\" and uninstall it. Then delete the MQTT device \"BRUdirekt\"."
+      "description": "The add-on has created its entities again although this integration has replaced them. Stop the add-on in \"Settings → Apps\", disable \"Start on boot\" and uninstall it. Then delete the MQTT device \"BRUdirekt\"."
     },
     "statistics_exist": {
       "title": "Brunata: history was not added",

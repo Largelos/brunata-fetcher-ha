@@ -8,6 +8,8 @@ from homeassistant.core import HomeAssistant, callback
 
 from .api import Meter
 from .const import CONF_METERS, CONF_NOTIFY, DOMAIN
+from .formats import format_value
+from .language import names_language
 from .models import BrunataData, UnitData
 from .names import flat_name, meter_label, supported_language
 from .selection import is_light, selected_meters
@@ -56,7 +58,7 @@ def async_notify_new_months(
     """
     if not entry.options.get(CONF_NOTIFY, False):
         return
-    language = supported_language(hass.config.language)
+    language = supported_language(names_language(hass, entry.options))
     for unit_id, unit in new.units.items():
         before = old.units.get(unit_id)
         if not before or not _has_new_month(before, unit):
@@ -64,7 +66,7 @@ def async_notify_new_months(
         # Meters may be published on different days. The others are added later.
         lines = [
             f"- {meter_label(language, key, meter.unit_label)}: "
-            f"**{meter.last_month:g} {meter.unit_label}**"
+            f"**{format_value(language, meter.last_month, meter.unit_label)}**"
             for key in selected_meters(entry.options)
             if (meter := unit.meters.get(key))
             and meter.as_of == unit.as_of
@@ -86,7 +88,7 @@ def async_notify_new_meters(
     """Create a notification if a flat has a meter that can be selected now."""
     if not entry.options.get(CONF_NOTIFY, False):
         return
-    language = supported_language(hass.config.language)
+    language = supported_language(names_language(hass, entry.options))
     for unit_id, unit in new.units.items():
         if not (before := old.units.get(unit_id)):
             continue

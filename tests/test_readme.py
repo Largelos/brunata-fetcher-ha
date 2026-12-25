@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+import json
 from pathlib import Path
 import re
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from homeassistant.core import HomeAssistant
 import pytest
@@ -17,11 +19,52 @@ FILES = {"en": "README.md", "de": "README.de.md"}
 # Complete addresses, because the Marketplace only shows the README.md
 REPO_FILES = "https://github.com/MtheK/brunata-fetcher-ha/blob/main/"
 IMAGES = "https://raw.githubusercontent.com/MtheK/brunata-fetcher-ha/main/"
+GERMAN_IMAGE = ".de.png"
 
 CODE = re.compile(r"^```(\w*)\n(.*?)^```$", re.MULTILINE | re.DOTALL)
 HEADING = re.compile(r"^(#+) (.+)$", re.MULTILINE)
 IMAGE = re.compile(r'(?:!\[[^\]]*\]\(|<img src=")([^)"]+)')
+LABEL = re.compile(r"(?<![*\w])\*(?!\*)([^*]+?)\*(?!\*)")
 LINK = re.compile(r"(?<!!)\[(?:!\[[^\]]*\]\([^)]*\)|[^\]])*\]\(([^)]+)\)")
+
+# Names in Home Assistant 2026.5 and 2026.12 and in HACS 2.0.5, compared with their
+# translation files. The Marketplace and its tab only exist since 2026.11.
+OTHER_LABELS = {
+    "en": {
+        "Add card",
+        "Add from link",
+        "Add integration",
+        "Apps",
+        "Custom repositories",
+        "Devices & services",
+        "Download diagnostics",
+        "Edit dashboard",
+        "Integration",
+        "Manual",
+        "Marketplace",
+        "Reconfigure",
+        "Repairs",
+        "Settings",
+        "Start on boot",
+    },
+    "de": {
+        "Apps",
+        "Beim Systemstart starten",
+        "Benutzerdefinierte Repositories",
+        "Dashboard bearbeiten",
+        "Diagnosedaten herunterladen",
+        "Einstellungen",
+        "Geräte & Dienste",
+        "Integration",
+        "Integration hinzufügen",
+        "Karte hinzufügen",
+        "Manuell",
+        "Marketplace",
+        "Neu konfigurieren",
+        "Reparaturen",
+        "Über Link hinzufügen",
+    },
+}
 
 
 class Section(NamedTuple):
@@ -66,7 +109,9 @@ def _sections(name: str) -> list[Section]:
                 level=len(part) - len(part.lstrip("#")),
                 # The order in a sentence can differ
                 links=sorted(links),
-                images=IMAGE.findall(part),
+                images=[
+                    image.replace(GERMAN_IMAGE, ".png") for image in IMAGE.findall(part)
+                ],
                 code=re.findall(r"^<code (\w*)>$", part, re.MULTILINE),
                 columns=[
                     line.count("|") for line in part.splitlines() if line[:1] == "|"
@@ -86,9 +131,12 @@ def test_same_structure() -> None:
         assert section == expected, title
 
 
-@pytest.mark.parametrize("name", FILES.values())
-def test_links(name: str) -> None:
-    """Links to sections, files and images of the repository work."""
+@pytest.mark.parametrize(("language", "name"), FILES.items())
+def test_links(language: str, name: str) -> None:
+    """Links to sections, files and images of the repository work.
+
+    Each README has the screenshots in its language.
+    """
     text = _read(name)
     anchors = _anchors(text)
     assert len(set(anchors)) == len(anchors)
@@ -103,8 +151,38 @@ def test_links(name: str) -> None:
             assert (ROOT / link).is_file(), link
     images = [image for image in IMAGE.findall(text) if image.startswith(IMAGES)]
     assert {image.removeprefix(IMAGES) for image in images} == {
-        path.relative_to(ROOT).as_posix() for path in (ROOT / "docs/images").iterdir()
+        path.relative_to(ROOT).as_posix()
+        for path in (ROOT / "docs/images").iterdir()
+        if path.name.endswith(GERMAN_IMAGE) == (language == "de")
     }
+
+
+def _texts(translations: dict[str, Any]) -> Iterator[str]:
+    for value in translations.values():
+        if isinstance(value, dict):
+            yield from _texts(value)
+        else:
+            yield value
+
+
+@pytest.mark.parametrize(("language", "name"), FILES.items())
+def test_labels(language: str, name: str) -> None:
+    """Menus and switches have the same names as in Home Assistant."""
+    path = ROOT / f"custom_components/brunata_fetcher/translations/{language}.json"
+    own = set(_texts(json.loads(path.read_text(encoding="utf-8"))))
+    # The switch for the light mode also explains it.
+    own |= {text.split(":")[0] for text in own}
+    text = re.sub(r"\s+", " ", CODE.sub("", _read(name)))
+    labels = {
+        label.strip()
+        for quoted in LABEL.findall(text)
+        for label in quoted.split("→")
+        if label.strip()
+    }
+    # Part of an entity id
+    labels -= {"room", "Raum"}
+    assert labels - own - OTHER_LABELS[language] == set()
+    assert OTHER_LABELS[language] <= labels
 
 
 def test_language_switch() -> None:

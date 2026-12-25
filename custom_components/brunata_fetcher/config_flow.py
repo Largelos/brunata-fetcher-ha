@@ -14,8 +14,8 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlowWithReload,
 )
-from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, CONF_URL
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.const import CONF_EMAIL, CONF_LANGUAGE, CONF_PASSWORD, CONF_URL
+from homeassistant.core import callback
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers.selector import (
     BooleanSelector,
@@ -34,6 +34,7 @@ from homeassistant.loader import async_get_integration
 import voluptuous as vol
 
 from . import create_client
+from .addon import async_can_stop_addons, async_stop_addons
 from .api import (
     DEFAULT_SAP_CLIENT,
     BrunataAuthError,
@@ -59,6 +60,7 @@ from .const import (
     CONF_SAP_CLIENT,
     CONF_SCAN_INTERVAL_HOURS,
     CONF_SPREAD_MONTHS,
+    CONF_STOP_ADDON,
     CONF_TAKE_OVER,
     CONF_UNITS,
     DEFAULT_SCAN_INTERVAL_HOURS,
@@ -78,17 +80,24 @@ from .const import (
     REPO_URL,
 )
 from .coordinator import BrunataConfigEntry
+from .formats import NO_VALUE, format_date, format_state, format_value
+from .language import LANGUAGE_AUTO, LANGUAGES, async_dialog_language
 from .names import extra_label, meter_label
 from .portal_check import PortalCheck, async_check, create_report, issue_url
-from .selection import selected_extras, selected_meters
+from .selection import is_light, selected_extras, selected_meters
 from .takeover import find_addon_entities
+
+try:
+    from homeassistant.data_entry_flow import Optional as VisibleOptional
+except ImportError:
+    VisibleOptional = None
 
 _LOGGER = logging.getLogger(__name__)
 
 SECTION_SENSORS = "sensors"
 # The groups in the dialogs. Options are stored without them.
 SECTIONS = {
-    SECTION_SENSORS: (CONF_LIGHT, CONF_METERS, CONF_EXTRAS),
+    SECTION_SENSORS: (CONF_LIGHT, CONF_METERS, CONF_EXTRAS, CONF_LANGUAGE),
     "history": (CONF_IMPORT_HISTORY, CONF_SPREAD_MONTHS, CONF_REWRITE_STATISTICS),
     "updates": (CONF_NOTIFY, CONF_SCAN_INTERVAL_HOURS),
 }
@@ -120,17 +129,35 @@ def _in_sections(fields: Mapping[Any, Any]) -> vol.Schema:
     )
 
 
-def _without_sections(user_input: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
-    """Return the fields of all groups."""
-    return {
-        field: value
-        for fields in user_input.values()
-        for field, value in fields.items()
+def _without_sections(
+    user_input: Mapping[str, Mapping[str, Any]], extras: Collection[str]
+) -> dict[str, Any]:
+    """Return the fields of all groups.
+
+    Hidden fields are not sent. The light mode remembers the additional sensors.
+    """
+    fields = {
+        field: value for group in user_input.values() for field, value in group.items()
     }
+    if is_light(fields):
+        fields.setdefault(CONF_EXTRAS, list(extras))
+    return fields
+
+
+def _optional_if(switch: str, value: bool, field: str, default: Any) -> vol.Optional:
+    """Return a field that is only visible while a switch has this value.
+
+    Home Assistant before 2026.11 cannot hide it.
+    """
+    if VisibleOptional is None:
+        return vol.Optional(field, default=default)
+    return VisibleOptional(
+        field, default=default, visible={"field": switch, "value": value}
+    )
 
 
 def _data_fields(
-    hass: HomeAssistant,
+    language: str,
     meters: Mapping[str, str],
     extras: list[str],
     options: Mapping[str, Any],
@@ -148,9 +175,7 @@ def _data_fields(
         ): SelectSelector(
             SelectSelectorConfig(
                 options=[
-                    SelectOptionDict(
-                        value=key, label=meter_label(hass.config.language, key, label)
-                    )
+                    SelectOptionDict(value=key, label=meter_label(language, key, label))
                     for key, label in meters.items()
                 ],
                 multiple=True,
@@ -160,11 +185,11 @@ def _data_fields(
     }
     if extras:
         schema[
-            vol.Optional(
+            _optional_if(
+                CONF_LIGHT,
+                False,
                 CONF_EXTRAS,
-                default=[
-                    extra for extra in options.get(CONF_EXTRAS, []) if extra in extras
-                ],
+                [extra for extra in options.get(CONF_EXTRAS, []) if extra in extras],
             )
         ] = SelectSelector(
             SelectSelectorConfig(
@@ -174,6 +199,15 @@ def _data_fields(
                 translation_key="extras",
             )
         )
+    schema[
+        vol.Required(CONF_LANGUAGE, default=options.get(CONF_LANGUAGE, LANGUAGE_AUTO))
+    ] = SelectSelector(
+        SelectSelectorConfig(
+            options=list(LANGUAGES),
+            mode=SelectSelectorMode.DROPDOWN,
+            translation_key="language",
+        )
+    )
     schema[
         vol.Required(
             CONF_IMPORT_HISTORY, default=options.get(CONF_IMPORT_HISTORY, True)
@@ -499,7 +533,7 @@ class BrunataConfigFlow(ConfigFlow, domain=DOMAIN):
         """Choose from what was found."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            user_input = _without_sections(user_input)
+            user_input = _without_sections(user_input, self._check.extras)
             errors = _selection_error(user_input)
             if not errors:
                 self._options = {
@@ -520,11 +554,12 @@ class BrunataConfigFlow(ConfigFlow, domain=DOMAIN):
             None,
             self._check,
         )
+        language = await async_dialog_language(self.hass)
         return self.async_show_form(
             step_id="data",
             data_schema=_in_sections(
                 _data_fields(
-                    self.hass,
+                    language,
                     self._check.meters,
                     self._check.extras,
                     user_input or {CONF_EXTRAS: self._check.extras},
@@ -532,31 +567,30 @@ class BrunataConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
             errors=errors,
             description_placeholders={
-                "values": self._values(),
+                "values": self._values(language),
                 "periods": str(len(self._check.periods)),
-                "start": self._check.periods[-1].start.isoformat(),
-                "end": self._check.periods[0].end.isoformat(),
+                "start": format_date(language, self._check.periods[-1].start),
+                "end": format_date(language, self._check.periods[0].end),
                 "issue_url": issue_url(self._host, report),
-                "missing": self._missing(),
+                "missing": self._missing(language),
             },
         )
 
-    def _missing(self) -> str:
+    def _missing(self, language: str) -> str:
         """List what could not be read."""
-        language = self.hass.config.language
         return ", ".join(
             meter_label(language, key, label) if label else extra_label(language, key)
             for key, label in self._check.unreadable.items()
         )
 
-    def _values(self) -> str:
+    def _values(self, language: str) -> str:
         """List the newest values so the user can compare them."""
         return "\n".join(
-            f"- {meter_label(self.hass.config.language, key, label)}: "
+            f"- {meter_label(language, key, label)}: "
             + (
-                f"**{self._check.values[key][0]:g} {self._check.values[key][1]}**"
+                f"**{format_value(language, *self._check.values[key])}**"
                 if key in self._check.values
-                else "–"
+                else NO_VALUE
             )
             for key, label in self._check.meters.items()
         )
@@ -564,41 +598,52 @@ class BrunataConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_takeover(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Offer to continue the entities of the add-on."""
+        """Offer to continue the entities of the add-on and to stop it."""
+        errors: dict[str, str] = {}
         if user_input is not None:
-            self._data[CONF_TAKE_OVER] = user_input[CONF_TAKE_OVER]
-            self._options[CONF_REWRITE_STATISTICS] = user_input.get(
-                CONF_REWRITE_STATISTICS, False
-            )
-            return self._create_entry()
+            stop = user_input[CONF_TAKE_OVER] and user_input.get(CONF_STOP_ADDON)
+            if not stop or await async_stop_addons(self.hass):
+                self._data[CONF_TAKE_OVER] = user_input[CONF_TAKE_OVER]
+                self._options[CONF_REWRITE_STATISTICS] = user_input.get(
+                    CONF_REWRITE_STATISTICS, False
+                )
+                return self._create_entry()
+            errors = {"base": "addon_not_stopped"}
         schema: dict[Any, Any] = {
             vol.Required(CONF_TAKE_OVER, default=True): BooleanSelector()
         }
-        if self._options[CONF_IMPORT_HISTORY]:
-            schema[vol.Required(CONF_REWRITE_STATISTICS, default=False)] = (
+        if errors or await async_can_stop_addons(self.hass):
+            schema[_optional_if(CONF_TAKE_OVER, True, CONF_STOP_ADDON, True)] = (
                 BooleanSelector()
             )
+        if self._options[CONF_IMPORT_HISTORY]:
+            schema[
+                vol.Required(
+                    CONF_REWRITE_STATISTICS,
+                    default=(user_input or {}).get(CONF_REWRITE_STATISTICS, False),
+                )
+            ] = BooleanSelector()
         return self.async_show_form(
             step_id="takeover",
             data_schema=vol.Schema(schema),
-            description_placeholders={"entities": self._addon_values()},
+            errors=errors,
+            description_placeholders={
+                "entities": self._addon_values(await async_dialog_language(self.hass))
+            },
         )
 
-    def _addon_values(self) -> str:
+    def _addon_values(self, language: str) -> str:
         """Compare the values of the add-on with the portal."""
         lines = []
         for entity in find_addon_entities(self.hass):
-            text = "–"
-            if state := self.hass.states.get(entity.entry.entity_id):
-                unit = state.attributes.get("unit_of_measurement")
-                text = f"{state.state} {unit}" if unit else state.state
-            line = f"- `{entity.entry.entity_id}`: {text}"
+            state = self.hass.states.get(entity.entry.entity_id)
+            line = f"- `{entity.entry.entity_id}`: {format_state(language, state)}"
             replacement = entity.replacement(self._check.rooms)
             if not self._is_selected(replacement):
                 line += " → ✗"
             elif replacement in self._check.values:
-                value, label = self._check.values[replacement]
-                line += f" → {value:g} {label}"
+                value = format_value(language, *self._check.values[replacement])
+                line += f" → {value}"
             else:
                 line += " → ✓"
             lines.append(line)
@@ -720,7 +765,7 @@ class BrunataOptionsFlow(OptionsFlowWithReload):
         entry: BrunataConfigEntry = self.config_entry
         errors: dict[str, str] = {}
         if user_input is not None:
-            user_input = _without_sections(user_input)
+            user_input = _without_sections(user_input, entry.options[CONF_EXTRAS])
             errors = _selection_error(user_input)
             if not errors:
                 return self.async_create_entry(
@@ -733,7 +778,10 @@ class BrunataOptionsFlow(OptionsFlowWithReload):
             meters = {**unit.available, **meters}
         options = user_input or entry.options
         fields = _data_fields(
-            self.hass, meters, _available_extras(entry, meters), options
+            await async_dialog_language(self.hass),
+            meters,
+            _available_extras(entry, meters),
+            options,
         )
         fields[
             vol.Required(

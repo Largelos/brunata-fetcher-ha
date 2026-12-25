@@ -37,8 +37,6 @@ from .api import (
 from .const import (
     CONF_IMPORT_HISTORY,
     CONF_SCAN_INTERVAL_HOURS,
-    CONF_TAKE_OVER,
-    CONF_TOOK_OVER,
     CONF_UNITS,
     DEFAULT_SCAN_INTERVAL_HOURS,
     DOMAIN,
@@ -49,7 +47,6 @@ from .const import (
     EXTRA_ROOMS,
     EXTRA_ROOMS_ADJUSTED,
     FAILURES_BEFORE_ISSUE,
-    ISSUE_ADDON_ACTIVE,
     ISSUE_UPDATE_FAILING,
     MAX_LOGIN_REJECTIONS,
     REPO_URL,
@@ -59,7 +56,6 @@ from .models import BrunataData, MeterData, PeriodHistory, UnitData, last_month
 from .notification import async_notify_new_meters, async_notify_new_months
 from .selection import selected_extras, selected_meters
 from .statistics import Mark
-from .takeover import find_addon_entities
 
 if TYPE_CHECKING:
     from .history import HistoryWriter
@@ -126,6 +122,8 @@ class BrunataCoordinator(DataUpdateCoordinator[BrunataData]):
         self._details_task: asyncio.Task[None] | None = None
         self._skipped_months = 0
         self._store = storage(hass, entry.entry_id)
+        # Names in the chosen language, empty if they follow Home Assistant
+        self.texts: dict[str, str] = {}
         # Set after the platforms are ready, because it needs the entity ids.
         self.history: HistoryWriter
 
@@ -252,24 +250,6 @@ class BrunataCoordinator(DataUpdateCoordinator[BrunataData]):
         self._reload_history = False
         entry_id = self.config_entry.entry_id
         ir.async_delete_issue(self.hass, DOMAIN, f"{ISSUE_UPDATE_FAILING}_{entry_id}")
-        addon_issue = f"{ISSUE_ADDON_ACTIVE}_{entry_id}"
-        data = self.config_entry.data
-        # The takeover may still have to be repeated, see _finish_takeover_later.
-        if (
-            data.get(CONF_TOOK_OVER)
-            and not data.get(CONF_TAKE_OVER)
-            and find_addon_entities(self.hass)
-        ):
-            ir.async_create_issue(
-                self.hass,
-                DOMAIN,
-                addon_issue,
-                is_fixable=False,
-                severity=ir.IssueSeverity.WARNING,
-                translation_key=ISSUE_ADDON_ACTIVE,
-            )
-        else:
-            ir.async_delete_issue(self.hass, DOMAIN, addon_issue)
 
     async def _fetch(self) -> BrunataData:
         """Log in once and read everything that is selected."""

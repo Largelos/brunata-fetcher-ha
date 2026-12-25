@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from homeassistant.components.sensor import SensorDeviceClass
-from homeassistant.const import UnitOfEnergy, UnitOfVolume
+from homeassistant.const import PERCENTAGE, UnitOfEnergy, UnitOfVolume
 
 from .api import Meter, RoomValue
 from .models import UnitData
@@ -28,6 +28,13 @@ def device_class(code: str) -> SensorDeviceClass | None:
 def precision(code: str) -> int:
     """Return the suggested number of decimals."""
     return _UNITS[code][2] if code in _UNITS else 1
+
+
+def unit_precision(unit: str) -> int:
+    """Return the same for a unit of measurement."""
+    if unit == PERCENTAGE:
+        return 0
+    return next((digits for name, _, digits in _UNITS.values() if name == unit), 1)
 
 
 def room_energy_key(

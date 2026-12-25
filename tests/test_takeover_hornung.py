@@ -188,9 +188,9 @@ async def test_all_entities(
     dr.async_get(hass).async_update_device(kitchen.device_id, area_id=area.id)
 
     _, listed = await _set_up(hass)
-    assert f"`{HEATING}`: 3750.0 kWh → 3100 kWh" in listed
-    assert f"`{before['heizung_kueche_wb']}`: 697.5 kWh → ✓" in listed
-    assert f"`{before['next_portal_query']}`: unknown → ✗" in listed
+    assert f"`{HEATING}`: 3,750 kWh → 3,100 kWh" in listed
+    assert f"`{before['heizung_kueche_wb']}`: 698 kWh → ✓" in listed
+    assert f"`{before['next_portal_query']}`: – → ✗" in listed
     assert listed.count("✗") == 2
 
     assert find_addon_entities(hass) == []

@@ -62,11 +62,9 @@ Requires Home Assistant 2026.5 or newer.
    - Older versions: HACS → ⋮ → *Custom repositories*
 
    with `https://github.com/MtheK/brunata-fetcher-ha`, type *Integration*
-2. Download **Brunata Nutzerportal (BRUdirekt)** and restart Home Assistant
+2. Download **Brunata Nutzerportal (BRUdirekt)**. A restart is only needed if Home
+   Assistant asks for it in *Settings → Repairs*, for example after an update
 3. *Settings → Devices & services → Add integration →* **Brunata Nutzerportal**
-
-Manually: copy `custom_components/brunata_fetcher` to your
-`config/custom_components` folder and restart.
 
 After signing in, the setup shows what it has found in your account:
 
@@ -83,7 +81,10 @@ which is based on it.
 2. Install the integration, but do not uninstall the add-on yet.
 3. Add the integration. It finds the entities of the add-on and shows their
    values next to the ones of the portal.
-4. Stop the add-on and disable *Start on boot*, then confirm.
+4. Leave *Stop the add-on and disable its start on boot* on and confirm. If there is
+   no such switch, the add-on is stopped already or runs on another system. In that
+   case stop it there in *Settings → Apps* (the current name of add-ons in Home
+   Assistant) and disable *Start on boot*.
 5. If everything looks fine, uninstall the add-on. If nothing else uses it, you
    can also remove Mosquitto.
 
@@ -93,7 +94,7 @@ The new sensors get the **same entity ids**. Dashboards, automations, history an
 statistics continue. The list in the dialog marks entities with ✗ that will be
 removed, for example because you did not select the matching sensor.
 
-*Adjust the existing statistics* replaces the statistics of the add-on by the values
+*Adjust existing statistics* replaces the statistics of the add-on by the values
 of the portal and adds the months before the add-on. Without it, existing statistics
 are not touched and no history is added to them. You can also enable it later.
 
@@ -159,6 +160,14 @@ buttons:
 You can switch at any time. The consumption sensors keep their entity ids and their
 statistics. The other sensors are removed and come back with the same ids when you turn
 the light mode off, because your selection is remembered.
+
+### Language
+
+The names of sensors and devices and the notifications have the language of Home
+Assistant, German or otherwise English. With *Language of the sensors* you can choose
+German or English instead, during the setup or later in the settings of the integration.
+Entity ids that already exist do not change, so dashboards and automations continue to
+work. The dialogs have the language of your Home Assistant profile.
 
 ### List
 

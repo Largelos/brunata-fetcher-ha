@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.1
+
+- New option for the language of sensors, devices and notifications, independent of the
+  language of Home Assistant
+- The names of the meters in the dialogs have the same language as the texts around them
+- The dialogs hide the additional sensors in light mode (Home Assistant 2026.11 or newer)
+- Dialogs and notifications write numbers and dates in the language of the user and with
+  the same number of decimals as the sensors
+- The setup can stop the add-on and disable its start on boot
+- The message that the add-on is still active appears immediately, not only after the
+  next update
+- Categories in the manifest, to find the integration in the Marketplace
+
 ## 0.2.0
 
 First public version, successor of the add-on

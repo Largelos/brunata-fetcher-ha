@@ -184,6 +184,8 @@ def create_sensors(coordinator: BrunataCoordinator) -> list[BrunataEntity]:
                 room, unit, adjusted=True
             ):
                 entities.append(RoomSensor(coordinator, unit_id, room, adjusted=True))
+    for entity in entities:
+        entity.use_chosen_language("sensor")
     return entities
 
 

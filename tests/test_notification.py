@@ -9,6 +9,7 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.persistent_notification import (
     _async_get_or_create_notifications as notifications,
 )
+from homeassistant.const import CONF_LANGUAGE
 from homeassistant.core import HomeAssistant
 import pytest
 
@@ -78,7 +79,7 @@ async def test_new_month(
         "Consumption in the last month:\n\n"
         "- Heating (kWh): **650 kWh**\n"
         "- Heating (kWh, weather adjusted): **585 kWh**\n"
-        "- Cold water (m³): **3 m³**",
+        "- Cold water (m³): **3.00 m³**",
     )
     assert _texts(hass) == [expected]
 
@@ -145,17 +146,25 @@ async def test_published_on_different_days(
     await _next_day(hass, freezer)
     [(_, message)] = _texts(hass)
     assert "Heating" in message
-    assert "Cold water (m³): **3 m³**" in message
+    assert "Cold water (m³): **3.00 m³**" in message
 
 
+@pytest.mark.parametrize(
+    ("language", "chosen"), [("de", "auto"), ("en", "de")], ids=["system", "chosen"]
+)
 async def test_published_while_not_running(
     hass: HomeAssistant,
     portal: FakePortal,
     entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
+    language: str,
+    chosen: str,
 ) -> None:
     """The month is compared with the stored data after a restart."""
-    hass.config.language = "de"
+    hass.config.language = language
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_LANGUAGE: chosen}
+    )
     await _setup(hass, entry)
     assert await hass.config_entries.async_unload(entry.entry_id)
     portal.periods[0] = (JANUARY, DECEMBER)
@@ -171,7 +180,7 @@ async def test_published_while_not_running(
             "Verbrauch im letzten Monat:\n\n"
             "- Heizung (kWh): **650 kWh**\n"
             "- Heizung (kWh, witterungsbereinigt): **585 kWh**\n"
-            "- Kaltwasser (m³): **3 m³**",
+            "- Kaltwasser (m³): **3,00 m³**",
         )
     ]
 
@@ -225,6 +234,7 @@ async def test_new_meter_and_flats(
         ),
     ],
 )
+@pytest.mark.parametrize("chosen", [False, True], ids=["system", "chosen"])
 async def test_new_meter_in_the_portal(
     hass: HomeAssistant,
     portal: FakePortal,
@@ -232,12 +242,15 @@ async def test_new_meter_in_the_portal(
     freezer: FrozenDateTimeFactory,
     language: str,
     expected: tuple[str, str],
+    chosen: bool,
 ) -> None:
     """The user hears once about a meter that is not selected."""
+    options = {**entry.options, CONF_METERS: ["hz01_kwh", "ww01_native"]}
+    if chosen:
+        options[CONF_LANGUAGE] = language
+        language = {"de": "en", "en": "de"}[language]
     hass.config.language = language
-    hass.config_entries.async_update_entry(
-        entry, options={**entry.options, CONF_METERS: ["hz01_kwh", "ww01_native"]}
-    )
+    hass.config_entries.async_update_entry(entry, options=options)
     offered, portal.offered = portal.offered, portal.offered[:1]
     await _setup(hass, entry)
     assert not _texts(hass)

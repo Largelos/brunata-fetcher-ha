@@ -9,7 +9,7 @@ Heizung, Warmwasser und Kaltwasser aus dem **Brunata-Nutzerportal München**
 (nutzerportal.brunata-muenchen.de, App „BRUdirekt“) in Home Assistant, mit allen
 früheren Monaten.
 
-![Beispiel-Dashboard mit dem Verbrauch je Monat, je Raum und im Vergleich zur Liegenschaft](https://raw.githubusercontent.com/MtheK/brunata-fetcher-ha/main/docs/images/dashboard.png)
+![Beispiel-Dashboard mit dem Verbrauch je Monat, je Raum und im Vergleich zur Liegenschaft](https://raw.githubusercontent.com/MtheK/brunata-fetcher-ha/main/docs/images/dashboard.de.png)
 
 Die Integration ist der Nachfolger des Add-ons
 [brunata-fetcher-ha-addon](https://github.com/MtheK/brunata-fetcher-ha-addon) und
@@ -64,15 +64,14 @@ Benötigt Home Assistant 2026.5 oder neuer.
    - Ältere Versionen: HACS → ⋮ → *Benutzerdefinierte Repositories*
 
    mit `https://github.com/MtheK/brunata-fetcher-ha`, Typ *Integration*
-2. **Brunata Nutzerportal (BRUdirekt)** herunterladen und Home Assistant neu starten
+2. **Brunata Nutzerportal (BRUdirekt)** herunterladen. Ein Neustart ist nur nötig, wenn
+   Home Assistant ihn unter *Einstellungen → Reparaturen* verlangt, zum Beispiel nach
+   einem Update
 3. *Einstellungen → Geräte & Dienste → Integration hinzufügen →* **Brunata Nutzerportal**
-
-Von Hand: `custom_components/brunata_fetcher` in deinen Ordner
-`config/custom_components` kopieren und neu starten.
 
 Nach der Anmeldung zeigt die Einrichtung, was sie in deinem Konto gefunden hat:
 
-<img src="https://raw.githubusercontent.com/MtheK/brunata-fetcher-ha/main/docs/images/setup.png" width="420" alt="Einrichtungsdialog mit den im Portal gefundenen Werten und den wählbaren Sensoren">
+<img src="https://raw.githubusercontent.com/MtheK/brunata-fetcher-ha/main/docs/images/setup.de.png" width="420" alt="Einrichtungsdialog mit den im Portal gefundenen Werten und den wählbaren Sensoren">
 
 ## Umstieg von einem Add-on
 
@@ -85,11 +84,14 @@ das darauf aufbauende
 2. Installiere die Integration, aber deinstalliere das Add-on noch nicht.
 3. Füge die Integration hinzu. Sie findet die Entitäten des Add-ons und zeigt deren
    Werte neben denen des Portals.
-4. Beende das Add-on, schalte *Beim Systemstart starten* aus und bestätige dann.
+4. Lass *Add-on beenden und Autostart ausschalten* an und bestätige. Fehlt der
+   Schalter, ist das Add-on schon beendet, oder es läuft auf einem anderen System.
+   Dann beende es dort unter *Einstellungen → Apps* (so heißen Add-ons inzwischen in
+   Home Assistant) und schalte *Beim Systemstart starten* aus.
 5. Wenn alles gut aussieht, deinstalliere das Add-on. Wenn sonst nichts Mosquitto
    nutzt, kannst du es auch entfernen.
 
-<img src="https://raw.githubusercontent.com/MtheK/brunata-fetcher-ha/main/docs/images/takeover.png" width="420" alt="Dialog mit den Entitäten des Add-ons und ihren alten und neuen Werten">
+<img src="https://raw.githubusercontent.com/MtheK/brunata-fetcher-ha/main/docs/images/takeover.de.png" width="420" alt="Dialog mit den Entitäten des Add-ons und ihren alten und neuen Werten">
 
 Die neuen Sensoren bekommen **dieselben Entitäts-IDs**. Dashboards, Automationen, Verlauf
 und Statistik laufen weiter. Mit ✗ markiert die Liste im Dialog Entitäten, die entfernt
@@ -144,7 +146,7 @@ Die Wohnung ist ein Gerät mit dem Datenstand und den Schaltflächen. Darunter s
 Warmwasser, Kaltwasser und jeder Raum eigene Geräte. Der Bereich, den du einem Raum im
 Add-on zugeordnet hast, bleibt erhalten.
 
-<img src="https://raw.githubusercontent.com/MtheK/brunata-fetcher-ha/main/docs/images/devices.png" width="600" alt="Geräte der Integration: die Wohnung, Heizung, Warmwasser, Kaltwasser und drei Räume">
+<img src="https://raw.githubusercontent.com/MtheK/brunata-fetcher-ha/main/docs/images/devices.de.png" width="600" alt="Geräte der Integration: die Wohnung, Heizung, Warmwasser, Kaltwasser und drei Räume">
 
 ### Light-Modus
 
@@ -159,11 +161,20 @@ Schaltflächen:
 | Verbrauch jedes Zählers, Energie-Dashboard, Historie, Benachrichtigung | ja | ja |
 | Witterungsbereinigte Heizung, zusätzliche Sensoren, Räume | falls gewählt | – |
 
-<img src="https://raw.githubusercontent.com/MtheK/brunata-fetcher-ha/main/docs/images/light.png" width="500" alt="Das einzige Gerät im Light-Modus mit Kaltwasser, Heizung und Warmwasser">
+<img src="https://raw.githubusercontent.com/MtheK/brunata-fetcher-ha/main/docs/images/light.de.png" width="500" alt="Das einzige Gerät im Light-Modus mit Kaltwasser, Heizung und Warmwasser">
 
 Du kannst jederzeit wechseln. Die Verbrauchssensoren behalten ihre Entitäts-IDs und ihre
 Statistik. Die anderen Sensoren werden entfernt und kommen mit denselben IDs zurück, wenn
 du den Light-Modus ausschaltest, denn deine Auswahl bleibt gespeichert.
+
+### Sprache
+
+Die Namen der Sensoren und Geräte und die Benachrichtigungen haben die Sprache von Home
+Assistant, also Deutsch oder sonst Englisch. Mit *Sprache der Sensoren* kannst du
+stattdessen Deutsch oder Englisch wählen, bei der Einrichtung oder später in den
+Einstellungen der Integration. Entitäts-IDs, die es schon gibt, ändern sich nicht, also
+laufen Dashboards und Automationen weiter. Die Dialoge haben die Sprache deines
+Home-Assistant-Profils.
 
 ### Liste
 
@@ -230,7 +241,7 @@ Für die Räume führe alle unter `entities` auf und verwende `chart_type: bar-s
 
 *Bei neuen Werten benachrichtigen* zeigt eine Benachrichtigung in Home Assistant:
 
-<img src="https://raw.githubusercontent.com/MtheK/brunata-fetcher-ha/main/docs/images/notification.png" width="420" alt="Benachrichtigung in Home Assistant mit dem Verbrauch des neuen Monats">
+<img src="https://raw.githubusercontent.com/MtheK/brunata-fetcher-ha/main/docs/images/notification.de.png" width="420" alt="Benachrichtigung in Home Assistant mit dem Verbrauch des neuen Monats">
 
 Für eine Nachricht aufs Handy lege eine Automation an:
 

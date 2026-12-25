@@ -39,12 +39,14 @@
             "data": {
               "light": "Light-Modus: nur Messwerte, ein Gerät",
               "meters": "Verbrauchssensoren",
-              "extras": "Zusätzliche Sensoren"
+              "extras": "Zusätzliche Sensoren",
+              "language": "Sprache der Sensoren"
             },
             "data_description": {
-              "light": "An: Alle Sensoren stehen in einem einzigen Gerät, ohne eigene Geräte je Zähler und Raum. Es gibt nur die unten gewählten Verbrauchssensoren, ohne witterungsbereinigte Werte. „Zusätzliche Sensoren“ gelten nur, wenn der Schalter aus ist. Du kannst jederzeit wechseln.",
+              "light": "An: Alle Sensoren stehen in einem einzigen Gerät, ohne eigene Geräte je Zähler und Raum. Es gibt nur die unten gewählten Verbrauchssensoren, ohne witterungsbereinigte Werte. „Zusätzliche Sensoren“ gibt es dann nicht, deine Auswahl bleibt aber gespeichert. Du kannst jederzeit wechseln.",
               "meters": "Verbrauch seit Beginn des Abrechnungszeitraums, geeignet für das Energie-Dashboard.",
-              "extras": "Aufgeführt ist nur, was dein Konto wirklich liefert."
+              "extras": "Aufgeführt ist nur, was dein Konto wirklich liefert.",
+              "language": "Gilt für die Namen der Sensoren und Geräte und für Benachrichtigungen. Vorhandene Entitäts-IDs bleiben gleich. Die Sprache dieses Dialogs stellst du in deinem Home-Assistant-Profil ein."
             }
           },
           "history": {
@@ -73,13 +75,15 @@
       },
       "takeover": {
         "title": "Add-on ablösen",
-        "description": "Es gibt Entitäten von einem Add-on „Brunata Fetcher“ (Wert Add-on → Wert Portal):\n\n{entities}\n\n**Beende jetzt das Add-on und schalte „Beim Systemstart starten“ aus**, sonst legt es seine Entitäten wieder an. Die neuen Sensoren bekommen dann dieselben Entitäts-IDs. Dashboards, Automationen, Verlauf und Statistik laufen weiter. Mit ✗ markierte Entitäten werden entfernt.\n\nDas Add-on von Christoph Hornung rechnet eine Schätzung für den laufenden Monat mit ein. Seine Werte sind dann höher als im Portal. Das ist kein Problem.",
+        "description": "Es gibt Entitäten von einem Add-on „Brunata Fetcher“ (Wert Add-on → Wert Portal):\n\n{entities}\n\n**Das Add-on muss beendet und „Beim Systemstart starten“ ausgeschaltet sein**, sonst legt es seine Entitäten wieder an. Die neuen Sensoren bekommen dieselben Entitäts-IDs. Dashboards, Automationen, Verlauf und Statistik laufen weiter. Mit ✗ markierte Entitäten werden entfernt.\n\nDas Add-on von Christoph Hornung rechnet eine Schätzung für den laufenden Monat mit ein. Seine Werte sind dann höher als im Portal. Das ist kein Problem.",
         "data": {
           "take_over": "Entitäten des Add-ons weiterführen",
+          "stop_addon": "Add-on beenden und Autostart ausschalten",
           "rewrite_statistics": "Vorhandene Statistik angleichen"
         },
         "data_description": {
           "take_over": "An: Die neuen Sensoren ersetzen die Entitäten des Add-ons und behalten deren Entitäts-IDs. Aus: Beide laufen nebeneinander, zum Beispiel zum Vergleichen.",
+          "stop_addon": "An: Das wird erledigt, sobald du bestätigst. Das Add-on bleibt installiert. Aus: Du beendest es selbst.",
           "rewrite_statistics": "Betrifft Statistiken, die es vor dieser Integration schon gab, z. B. vom Add-on. An: Sie werden durch die Werte aus dem Portal ersetzt und um fehlende Monate ergänzt. Aus: Sie bleiben, wie sie sind, und bekommen keine Historie. Lege vorher ein Backup an, die alten Werte sind sonst verloren."
         }
       },
@@ -100,7 +104,8 @@
       "nothing_selected": "Wähle mindestens einen Eintrag.",
       "no_meter_selected": "Wähle mindestens einen Verbrauchssensor.",
       "nothing_measured": "Im Light-Modus gibt es keine witterungsbereinigten Werte. Wähle mindestens einen anderen Verbrauchssensor.",
-      "incomplete": "Das Portal hat hierfür nicht richtig geantwortet: {missing}. Schließe den Dialog und beginne neu, oder mach ohne diese Daten weiter. Du kannst sie später ergänzen: „Neu konfigurieren“ im Menü (⋮) der Integration prüft das Konto noch einmal."
+      "incomplete": "Das Portal hat hierfür nicht richtig geantwortet: {missing}. Schließe den Dialog und beginne neu, oder mach ohne diese Daten weiter. Du kannst sie später ergänzen: „Neu konfigurieren“ im Menü (⋮) der Integration prüft das Konto noch einmal.",
+      "addon_not_stopped": "Das Add-on ließ sich nicht beenden. Es wurde noch nichts eingerichtet. Versuche es noch einmal, oder beende das Add-on selbst unter „Einstellungen → Apps“ und schalte hier „Add-on beenden und Autostart ausschalten“ aus."
     },
     "abort": {
       "already_configured": "Dieses Konto ist schon eingerichtet.",
@@ -123,12 +128,14 @@
             "data": {
               "light": "Light-Modus: nur Messwerte, ein Gerät",
               "meters": "Verbrauchssensoren",
-              "extras": "Zusätzliche Sensoren"
+              "extras": "Zusätzliche Sensoren",
+              "language": "Sprache der Sensoren"
             },
             "data_description": {
-              "light": "An: Alle Sensoren stehen in einem einzigen Gerät, ohne eigene Geräte je Zähler und Raum. Es gibt nur die unten gewählten Verbrauchssensoren, ohne witterungsbereinigte Werte. „Zusätzliche Sensoren“ gelten nur, wenn der Schalter aus ist. Du kannst jederzeit wechseln.",
+              "light": "An: Alle Sensoren stehen in einem einzigen Gerät, ohne eigene Geräte je Zähler und Raum. Es gibt nur die unten gewählten Verbrauchssensoren, ohne witterungsbereinigte Werte. „Zusätzliche Sensoren“ gibt es dann nicht, deine Auswahl bleibt aber gespeichert. Du kannst jederzeit wechseln.",
               "meters": "Verbrauch seit Beginn des Abrechnungszeitraums, geeignet für das Energie-Dashboard.",
-              "extras": "Aufgeführt sind nur Daten, die es für dein Konto wirklich gibt. Fehlt etwas? „Neu konfigurieren“ im Menü (⋮) der Integration prüft das Konto noch einmal."
+              "extras": "Aufgeführt sind nur Daten, die es für dein Konto wirklich gibt. Fehlt etwas? „Neu konfigurieren“ im Menü (⋮) der Integration prüft das Konto noch einmal.",
+              "language": "Gilt für die Namen der Sensoren und Geräte und für Benachrichtigungen. Vorhandene Entitäts-IDs bleiben gleich. Die Sprache dieses Dialogs stellst du in deinem Home-Assistant-Profil ein."
             }
           },
           "history": {
@@ -184,6 +191,13 @@
         "property_percent_month": "Hausvergleich nur für den letzten Monat",
         "rooms": "Verbrauch je Raum",
         "rooms_adjusted": "Verbrauch je Raum, witterungsbereinigt"
+      }
+    },
+    "language": {
+      "options": {
+        "auto": "Wie Home Assistant",
+        "de": "Deutsch",
+        "en": "English"
       }
     }
   },
@@ -393,7 +407,7 @@
     },
     "addon_still_active": {
       "title": "Das Add-on Brunata Fetcher läuft noch",
-      "description": "Das Add-on hat seine Entitäten wieder angelegt, obwohl diese Integration sie abgelöst hat. Beende das Add-on, schalte „Beim Systemstart starten“ aus und deinstalliere es. Lösche danach das MQTT-Gerät „BRUdirekt“."
+      "description": "Das Add-on hat seine Entitäten wieder angelegt, obwohl diese Integration sie abgelöst hat. Beende das Add-on unter „Einstellungen → Apps“, schalte „Beim Systemstart starten“ aus und deinstalliere es. Lösche danach das MQTT-Gerät „BRUdirekt“."
     },
     "statistics_exist": {
       "title": "Brunata: Historie nicht eingetragen",

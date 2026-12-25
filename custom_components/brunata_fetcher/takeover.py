@@ -16,12 +16,13 @@ import logging
 import re
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 
-from .const import DOMAIN
+from .const import CONF_TAKE_OVER, CONF_TOOK_OVER, DOMAIN, ISSUE_ADDON_ACTIVE
 
 _LOGGER = logging.getLogger(__name__)
 _POLL_SECONDS = 0.25
@@ -94,6 +95,50 @@ def find_addon_entities(hass: HomeAssistant) -> list[AddonEntity]:
             entity.name,
         ),
     )
+
+
+@callback
+def async_check_addon(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Tell the user if an add-on has created its entities again."""
+    issue_id = f"{ISSUE_ADDON_ACTIVE}_{entry.entry_id}"
+    # While CONF_TAKE_OVER is set, a restart removes the entities once more.
+    if (
+        entry.data.get(CONF_TOOK_OVER)
+        and not entry.data.get(CONF_TAKE_OVER)
+        and find_addon_entities(hass)
+    ):
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_ADDON_ACTIVE,
+        )
+    else:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+
+
+@callback
+def async_watch_addon(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Notice immediately when an add-on creates or loses its entities."""
+
+    @callback
+    def _changed(event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        if event.data["action"] == "create":
+            new = er.async_get(hass).async_get(event.data["entity_id"])
+            if not new or not new.unique_id.startswith(_PREFIX):
+                return
+        elif event.data["action"] != "remove" or not ir.async_get(hass).async_get_issue(
+            DOMAIN, f"{ISSUE_ADDON_ACTIVE}_{entry.entry_id}"
+        ):
+            return
+        async_check_addon(hass, entry)
+
+    entry.async_on_unload(
+        hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _changed)
+    )
+    async_check_addon(hass, entry)
 
 
 async def _async_clear_topics(hass: HomeAssistant, entity: AddonEntity) -> None:

@@ -1,7 +1,8 @@
 {
   "domain": "brunata_fetcher",
   "name": "Brunata Nutzerportal (BRUdirekt)",
-  "after_dependencies": ["mqtt", "recorder"],
+  "after_dependencies": ["hassio", "http", "mqtt", "recorder"],
+  "categories": ["energy.meters_monitoring", "water.meters_leak_detection"],
   "codeowners": ["@MtheK"],
   "config_flow": true,
   "documentation": "https://github.com/MtheK/brunata-fetcher-ha",
@@ -10,5 +11,5 @@
   "issue_tracker": "https://github.com/MtheK/brunata-fetcher-ha/issues",
   "loggers": ["custom_components.brunata_fetcher"],
   "requirements": [],
-  "version": "0.2.0"
+  "version": "0.2.1"
 }

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import CONF_LANGUAGE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
@@ -66,6 +67,15 @@ def _buttons(hass: HomeAssistant, entry: MockConfigEntry) -> set[str]:
     }
 
 
+def _language(hass: HomeAssistant, language: str, chosen: bool) -> dict[str, str]:
+    """Use a language, either the one of Home Assistant or a different one."""
+    if not chosen:
+        hass.config.language = language
+        return {}
+    hass.config.language = {"de": "en", "en": "de"}[language]
+    return {CONF_LANGUAGE: language}
+
+
 @pytest.mark.parametrize(
     ("language", "names", "entities"),
     [
@@ -97,6 +107,7 @@ def _buttons(hass: HomeAssistant, entry: MockConfigEntry) -> set[str]:
         ),
     ],
 )
+@pytest.mark.parametrize("chosen", [False, True], ids=["system", "chosen"])
 async def test_structure(
     hass: HomeAssistant,
     portal: FakePortal,
@@ -104,11 +115,16 @@ async def test_structure(
     language: str,
     names: list[str],
     entities: dict[str, str],
+    chosen: bool,
 ) -> None:
     """There is a device for the flat, each meter and each room."""
-    hass.config.language = language
     portal.rooms["HZ01"] = ROOMS
-    await _setup(hass, entry, **{CONF_EXTRAS: ["rooms", "previous_forecast"]})
+    await _setup(
+        hass,
+        entry,
+        **{CONF_EXTRAS: ["rooms", "previous_forecast"]},
+        **_language(hass, language, chosen),
+    )
     devices = _devices(hass, entry)
     heating, hot_water, cold_water = names
     assert {key: device.name for key, device in devices.items()} == {
@@ -256,15 +272,16 @@ async def test_button_without_history(
         ),
     ],
 )
+@pytest.mark.parametrize("chosen", [False, True], ids=["system", "chosen"])
 async def test_light_mode(
     hass: HomeAssistant,
     portal: FakePortal,
     entry: MockConfigEntry,
     language: str,
     expected: dict[str, str],
+    chosen: bool,
 ) -> None:
     """There is one device with the measured values. Nothing else is read."""
-    hass.config.language = language
     portal.rooms["HZ01"] = ROOMS
     portal.offered += [("HZ02", "VBW", "Einh."), ("XY01", "ABC", "Stk")]
     portal.series[("HZ02", False)] = ([10.0] * 12, "VBW", "Einh.")
@@ -272,6 +289,7 @@ async def test_light_mode(
     meters = [*entry.options[CONF_METERS], "hz02_native", "xy01_native"]
     extras = [*entry.options[CONF_EXTRAS], "rooms", "rooms_adjusted"]
     selected = {CONF_METERS: meters, CONF_EXTRAS: extras}
+    selected |= _language(hass, language, chosen)
     await _setup(hass, entry, **{CONF_LIGHT: True, **selected})
     assert set(_devices(hass, entry)) == {UNIT}
     assert {
@@ -321,3 +339,57 @@ async def test_light_mode_and_back(
     assert _sensors(hass, entry) == sensors
     del values["last_success"]
     assert {key: hass.states.get(sensors[key]).state for key in values} == values
+
+
+async def test_change_language(
+    hass: HomeAssistant, portal: FakePortal, entry: MockConfigEntry
+) -> None:
+    """All names change, but no entity id and no name given by the user."""
+    portal.rooms["HZ01"] = ROOMS
+    extras = [*entry.options[CONF_EXTRAS], "rooms", "rooms_adjusted"]
+    await _setup(hass, entry, **{CONF_EXTRAS: extras})
+    entities = er.async_get(hass)
+    entities.async_update_entity("sensor.brudirekt_cold_water", name="Garden")
+    dr.async_get(hass).async_update_device(
+        _devices(hass, entry)[f"{UNIT}_hz01_room_001"].id, name_by_user="Bath"
+    )
+
+    def _names() -> tuple[dict[str, str | None], dict[str, str | None]]:
+        return (
+            {key: device.name for key, device in _devices(hass, entry).items()},
+            {
+                known.entity_id: known.original_name
+                for known in er.async_entries_for_config_entry(entities, entry.entry_id)
+            },
+        )
+
+    def _translation_keys() -> dict[str, str | None]:
+        return {
+            known.entity_id: known.translation_key
+            for known in er.async_entries_for_config_entry(entities, entry.entry_id)
+        }
+
+    english, translation_keys = _names(), _translation_keys()
+    await _setup(hass, entry, **{CONF_LANGUAGE: "de"})
+    german = _names()
+    assert german[0][f"{UNIT}_ww01"] == "BRUdirekt Warmwasser"
+    assert german[1]["sensor.brudirekt_heating_last_month"] == "Letzter Monat"
+    assert german[1]["button.brudirekt_update_now"] == "Jetzt abrufen"
+    assert set(german[1]) == set(english[1])
+    # The icons depend on them.
+    assert _translation_keys() == translation_keys
+    same = {key for key, name in english[1].items() if german[1][key] == name}
+    # Named like their device, or only after the unit
+    assert {english[1][key] for key in same} == {None, "m³"}
+    state = hass.states.get("sensor.brudirekt_heating_forecast")
+    assert state.attributes["friendly_name"] == "BRUdirekt Heizung Prognose"
+    assert (
+        hass.states.get("sensor.brudirekt_cold_water").attributes["friendly_name"]
+    ).endswith("Garden")
+    assert _devices(hass, entry)[f"{UNIT}_hz01_room_001"].name_by_user == "Bath"
+
+    hass.config.language = "de"
+    await _setup(hass, entry, **{CONF_LANGUAGE: "en"})
+    assert _names() == english
+    await _setup(hass, entry, **{CONF_LANGUAGE: "auto"})
+    assert _names() == german

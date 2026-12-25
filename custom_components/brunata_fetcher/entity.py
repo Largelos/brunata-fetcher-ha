@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -30,14 +32,22 @@ def _part(
 ) -> DeviceInfo:
     """Return a device below the one of the flat."""
     kind, suffix = meter_names(Meter(cost_type, True))
+    translation_key = f"{kind}_room" if room else kind
+    placeholders = {
+        "flat": flat_name(coordinator.config_entry.options, unit_id),
+        "suffix": suffix,
+        "room": room,
+    }
+    naming: dict[str, Any] = {
+        "translation_key": translation_key,
+        "translation_placeholders": placeholders,
+    }
+    text = coordinator.texts.get(f"component.{DOMAIN}.device.{translation_key}.name")
+    if text:
+        naming = {"name": text.format(**placeholders)}
     return DeviceInfo(
         identifiers={(DOMAIN, f"{unit_id}_{key}")},
-        translation_key=f"{kind}_room" if room else kind,
-        translation_placeholders={
-            "flat": flat_name(coordinator.config_entry.options, unit_id),
-            "suffix": suffix,
-            "room": room,
-        },
+        **naming,
         manufacturer=MANUFACTURER,
         model="Nutzerportal",
         entry_type=DeviceEntryType.SERVICE,
@@ -76,6 +86,17 @@ class BrunataEntity(CoordinatorEntity[BrunataCoordinator]):
         self._unit_id = unit_id
         self._attr_unique_id = f"{unit_id}_{key}"
         self._attr_device_info = device or flat_device(coordinator, unit_id)
+
+    def use_chosen_language(self, platform: str) -> None:
+        """Set the name if its language does not follow Home Assistant.
+
+        The translation key stays, because the icon depends on it.
+        """
+        text = self.coordinator.texts.get(
+            f"component.{DOMAIN}.entity.{platform}.{self.translation_key}.name"
+        )
+        if text and not hasattr(self, "_attr_name"):
+            self._attr_name = text.format(**self.translation_placeholders)
 
     async def async_added_to_hass(self) -> None:
         """Assign the device of a meter or room to its flat.

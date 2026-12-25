@@ -53,6 +53,8 @@ async def async_setup_entry(
         BrunataButton(entry.runtime_data, entry.options[CONF_UNITS][0], description)
         for description in descriptions
     ]
+    for button in buttons:
+        button.use_chosen_language("button")
     wanted = {button.unique_id for button in buttons}
     registry = er.async_get(hass)
     for known in er.async_entries_for_config_entry(registry, entry.entry_id):

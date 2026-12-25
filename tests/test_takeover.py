@@ -126,9 +126,10 @@ def broker(hass: HomeAssistant, mqtt_mock: MqttMockHAClient) -> dict[str, str]:
     published: dict[str, str] = {}
 
     async def publish(
-        topic: str, payload: str, qos: int, retain: bool, **_: Any
+        topic: str, payload: str | None, qos: int, retain: bool, **_: Any
     ) -> None:
         assert retain
+        payload = payload or ""
         published[topic] = payload
         async_fire_mqtt_message(hass, topic, payload, retain=False)
 
@@ -136,14 +137,10 @@ def broker(hass: HomeAssistant, mqtt_mock: MqttMockHAClient) -> dict[str, str]:
     return published
 
 
-async def _set_up(
-    hass: HomeAssistant,
-    *,
-    take_over: bool = True,
-    rewrite: bool = False,
-    meters: list[str] | None = None,
-) -> MockConfigEntry:
-    """Run the setup dialog."""
+async def _to_takeover(
+    hass: HomeAssistant, meters: list[str] | None = None
+) -> dict[str, Any]:
+    """Run the setup dialog until it asks about the add-on."""
     flow = hass.config_entries.flow
     result = await flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     result = await flow.async_configure(result["flow_id"], {CONF_PORTAL: "munich"})
@@ -162,10 +159,22 @@ async def _set_up(
         ),
     )
     assert result["step_id"] == "takeover"
+    return result
+
+
+async def _set_up(
+    hass: HomeAssistant,
+    *,
+    take_over: bool = True,
+    rewrite: bool = False,
+    meters: list[str] | None = None,
+) -> MockConfigEntry:
+    """Run the setup dialog."""
+    result = await _to_takeover(hass, meters)
     entities = result["description_placeholders"]["entities"]
-    assert "`sensor.brudirekt_heizung`: 3100.0 kWh → 3100 kWh" in entities
-    assert "`sensor.brudirekt_naechste_portal_abfrage`: unknown → ✗" in entities
-    result = await flow.async_configure(
+    assert "`sensor.brudirekt_heizung`: 3,100 kWh → 3,100 kWh" in entities
+    assert "`sensor.brudirekt_naechste_portal_abfrage`: – → ✗" in entities
+    result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
         {CONF_TAKE_OVER: take_over, CONF_REWRITE_STATISTICS: rewrite},
     )
@@ -230,6 +239,7 @@ async def test_take_over(
     await entry.runtime_data.async_refresh()
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
     await _start_addon(hass, VALUES)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
     await entry.runtime_data.async_refresh()
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
     assert registry.async_get(HEATING).platform == DOMAIN
@@ -324,6 +334,17 @@ async def test_broker_does_not_answer(
     with patch("custom_components.brunata_fetcher.takeover._POLL_SECONDS", 0):
         await _set_up(hass)
     assert er.async_get(hass).async_get(HEATING).platform == DOMAIN
+
+
+@pytest.mark.usefixtures("broker")
+async def test_german_values(hass: HomeAssistant, portal: FakePortal) -> None:
+    """Values of the add-on and of the portal are written in the same way."""
+    hass.config.language = "de"
+    await _start_addon(hass, {"heizung": 3512.0, "kaltwasser": 36.1})
+    result = await _to_takeover(hass)
+    entities = result["description_placeholders"]["entities"]
+    assert "`sensor.brudirekt_heizung`: 3.512 kWh → 3.100 kWh" in entities
+    assert "`sensor.brudirekt_kaltwasser`: 36,10 m³ → 33,40 m³" in entities
 
 
 async def test_mqtt_not_running(hass: HomeAssistant, portal: FakePortal) -> None:
