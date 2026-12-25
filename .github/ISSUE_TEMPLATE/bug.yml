@@ -1,0 +1,28 @@
+name: Problem
+description: The integration is set up but does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: You can write in German or English. Please do not post credentials, addresses or customer numbers.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of the integration and of Home Assistant
+    validations:
+      required: true
+  - type: checkboxes
+    id: browser
+    attributes:
+      label: Portal
+      options:
+        - label: I can sign in to the portal with my browser
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Device → "Download diagnostics". Drag the file into this field. It contains no personal data.

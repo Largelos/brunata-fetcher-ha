@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Problem with the old add-on
+    url: https://github.com/MtheK/brunata-fetcher-ha#coming-from-an-add-on
+    about: The add-on is no longer maintained. This integration continues its entities.

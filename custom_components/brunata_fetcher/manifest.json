@@ -1,0 +1,14 @@
+{
+  "domain": "brunata_fetcher",
+  "name": "Brunata Nutzerportal (BRUdirekt)",
+  "after_dependencies": ["mqtt", "recorder"],
+  "codeowners": ["@MtheK"],
+  "config_flow": true,
+  "documentation": "https://github.com/MtheK/brunata-fetcher-ha",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/MtheK/brunata-fetcher-ha/issues",
+  "loggers": ["custom_components.brunata_fetcher"],
+  "requirements": [],
+  "version": "0.2.0"
+}

@@ -1,0 +1,420 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Portal wählen",
+        "description": "Diese Integration liest die Verbrauchsdaten aus dem Brunata-Nutzerportal (BRUdirekt). Sie ist inoffiziell und steht in keiner Verbindung zu Brunata.",
+        "data": {
+          "portal": "Portal"
+        }
+      },
+      "portal_url": {
+        "title": "Anderes Portal",
+        "description": "Gib die Adresse der Anmeldeseite ein, zum Beispiel `{example}`. Verwendet wird nur der Host. Er wird geprüft, bevor du Zugangsdaten eingibst.",
+        "data": {
+          "url": "Adresse der Anmeldeseite"
+        }
+      },
+      "account": {
+        "title": "Anmelden",
+        "description": "Die Zugangsdaten werden nur an **{host}** gesendet. Nach der Anmeldung prüft die Integration, welche Daten das Portal für dein Konto anbietet. Das dauert einige Sekunden.",
+        "data": {
+          "email": "E-Mail",
+          "password": "Passwort"
+        }
+      },
+      "units": {
+        "title": "Wohnungen wählen",
+        "description": "Dein Konto hat mehrere Nutzeinheiten.",
+        "data": {
+          "units": "Nutzeinheiten"
+        }
+      },
+      "data": {
+        "title": "Gefundene Daten",
+        "description": "Neueste Werte im Portal:\n\n{values}\n\nAbrechnungszeiträume: {periods} ({start} bis {end})\n\nFehlt etwas oder stimmt etwas nicht? [Problem melden]({issue_url}). Der Bericht ist schon ausgefüllt, enthält keine persönlichen Daten und wird erst gesendet, wenn du ihn auf GitHub absendest.",
+        "sections": {
+          "sensors": {
+            "name": "Sensoren",
+            "data": {
+              "light": "Light-Modus: nur Messwerte, ein Gerät",
+              "meters": "Verbrauchssensoren",
+              "extras": "Zusätzliche Sensoren"
+            },
+            "data_description": {
+              "light": "An: Alle Sensoren stehen in einem einzigen Gerät, ohne eigene Geräte je Zähler und Raum. Es gibt nur die unten gewählten Verbrauchssensoren, ohne witterungsbereinigte Werte. „Zusätzliche Sensoren“ gelten nur, wenn der Schalter aus ist. Du kannst jederzeit wechseln.",
+              "meters": "Verbrauch seit Beginn des Abrechnungszeitraums, geeignet für das Energie-Dashboard.",
+              "extras": "Aufgeführt ist nur, was dein Konto wirklich liefert."
+            }
+          },
+          "history": {
+            "name": "Historie und Statistik",
+            "data": {
+              "import_history": "Gesamte Historie in die Statistik eintragen",
+              "spread_months": "Monatsverbrauch auf die Tage verteilen"
+            },
+            "data_description": {
+              "import_history": "Füllt die Langzeitstatistik (Energie-Dashboard) mit den Monaten vor der Einrichtung und ordnet neue Monate dem richtigen Monat zu. Ausschalten löscht nichts, was schon eingetragen ist.",
+              "spread_months": "Das Portal kennt nur Monatswerte. Aus: Der Verbrauch eines Monats steht in der letzten Stunde des Monats. An: Er wird gleichmäßig auf alle Tage des Monats verteilt. Die Tageswerte sind dann berechnet, nicht gemessen. Die Monatssummen bleiben gleich. Betrifft nur die eingetragene Historie, nicht die Werte der Sensoren."
+            }
+          },
+          "updates": {
+            "name": "Abruf und Benachrichtigung",
+            "data": {
+              "notify": "Bei neuen Werten benachrichtigen",
+              "scan_interval_hours": "Abrufintervall"
+            },
+            "data_description": {
+              "notify": "Zeigt in Home Assistant eine Benachrichtigung, sobald das Portal einen neuen Monat hat, mit dem Verbrauch dieses Monats. Das kommt etwa einmal im Monat vor. Meldet auch, wenn das Portal einen neuen Zähler hat, den du auswählen kannst.",
+              "scan_interval_hours": "Das Portal hat nur einen Wert pro Monat. Einmal am Tag reicht."
+            }
+          }
+        }
+      },
+      "takeover": {
+        "title": "Add-on ablösen",
+        "description": "Es gibt Entitäten von einem Add-on „Brunata Fetcher“ (Wert Add-on → Wert Portal):\n\n{entities}\n\n**Beende jetzt das Add-on und schalte „Beim Systemstart starten“ aus**, sonst legt es seine Entitäten wieder an. Die neuen Sensoren bekommen dann dieselben Entitäts-IDs. Dashboards, Automationen, Verlauf und Statistik laufen weiter. Mit ✗ markierte Entitäten werden entfernt.\n\nDas Add-on von Christoph Hornung rechnet eine Schätzung für den laufenden Monat mit ein. Seine Werte sind dann höher als im Portal. Das ist kein Problem.",
+        "data": {
+          "take_over": "Entitäten des Add-ons weiterführen",
+          "rewrite_statistics": "Vorhandene Statistik angleichen"
+        },
+        "data_description": {
+          "take_over": "An: Die neuen Sensoren ersetzen die Entitäten des Add-ons und behalten deren Entitäts-IDs. Aus: Beide laufen nebeneinander, zum Beispiel zum Vergleichen.",
+          "rewrite_statistics": "Betrifft Statistiken, die es vor dieser Integration schon gab, z. B. vom Add-on. An: Sie werden durch die Werte aus dem Portal ersetzt und um fehlende Monate ergänzt. Aus: Sie bleiben, wie sie sind, und bekommen keine Historie. Lege vorher ein Backup an, die alten Werte sind sonst verloren."
+        }
+      },
+      "credentials": {
+        "title": "Erneut anmelden",
+        "description": "Gib die Zugangsdaten für **{host}** ein. Wenn sie im Browser funktionieren, hat das Portal vielleicht nur eine vorübergehende Störung. Versuche es dann später noch einmal.",
+        "data": {
+          "email": "E-Mail",
+          "password": "Passwort"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Das ist keine gültige https-Adresse.",
+      "cannot_connect": "Das Portal ist gerade nicht erreichbar. Versuche es später noch einmal.",
+      "invalid_auth": "E-Mail oder Passwort ist falsch.",
+      "login_rejected": "Das Portal hat die Anmeldung ohne klaren Grund abgelehnt. Prüfe die Zugangsdaten im Browser, bevor du es noch einmal versuchst: Mehrere Fehlversuche können dein Konto sperren.",
+      "nothing_selected": "Wähle mindestens einen Eintrag.",
+      "no_meter_selected": "Wähle mindestens einen Verbrauchssensor.",
+      "nothing_measured": "Im Light-Modus gibt es keine witterungsbereinigten Werte. Wähle mindestens einen anderen Verbrauchssensor.",
+      "incomplete": "Das Portal hat hierfür nicht richtig geantwortet: {missing}. Schließe den Dialog und beginne neu, oder mach ohne diese Daten weiter. Du kannst sie später ergänzen: „Neu konfigurieren“ im Menü (⋮) der Integration prüft das Konto noch einmal."
+    },
+    "abort": {
+      "already_configured": "Dieses Konto ist schon eingerichtet.",
+      "reauth_successful": "Die neuen Zugangsdaten funktionieren.",
+      "reconfigure_successful": "Die Zugangsdaten funktionieren. Die Einstellungen bieten alles an, was das Portal für dein Konto hat.",
+      "reconfigure_incomplete": "Die Zugangsdaten funktionieren, aber das Portal hat nicht für alle Daten richtig geantwortet. Fehlt etwas in den Einstellungen, versuche „Neu konfigurieren“ später noch einmal.",
+      "wrong_account": "Diese Zugangsdaten gehören zu einem anderen Konto. Füge es als neuen Eintrag hinzu.",
+      "unsupported_portal": "**{host}** nutzt nicht das SAP-Portal, das diese Integration unterstützt ({code}). Es wurden keine Zugangsdaten gesendet.\n\nPortale anderer Brunata-Gesellschaften, zum Beispiel Hamburg oder Köln, laufen auf anderen Systemen. [Für einige davon gibt es andere Projekte.]({portals_url})\n\n[Dieses Portal melden]({issue_url})",
+      "portal_check_failed": "Die Anmeldung hat funktioniert, aber **{host}** hat unerwartet geantwortet ({code}).\n\n[Problem melden]({issue_url}). Der Bericht enthält keine persönlichen Daten:\n\n{report}",
+      "no_meters": "Das Portal **{host}** liefert für dein Konto keine lesbaren Verbrauchsdaten.\n\n[Problem melden]({issue_url}). Der Bericht enthält keine persönlichen Daten:\n\n{report}"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Einstellungen",
+        "sections": {
+          "sensors": {
+            "name": "Sensoren",
+            "data": {
+              "light": "Light-Modus: nur Messwerte, ein Gerät",
+              "meters": "Verbrauchssensoren",
+              "extras": "Zusätzliche Sensoren"
+            },
+            "data_description": {
+              "light": "An: Alle Sensoren stehen in einem einzigen Gerät, ohne eigene Geräte je Zähler und Raum. Es gibt nur die unten gewählten Verbrauchssensoren, ohne witterungsbereinigte Werte. „Zusätzliche Sensoren“ gelten nur, wenn der Schalter aus ist. Du kannst jederzeit wechseln.",
+              "meters": "Verbrauch seit Beginn des Abrechnungszeitraums, geeignet für das Energie-Dashboard.",
+              "extras": "Aufgeführt sind nur Daten, die es für dein Konto wirklich gibt. Fehlt etwas? „Neu konfigurieren“ im Menü (⋮) der Integration prüft das Konto noch einmal."
+            }
+          },
+          "history": {
+            "name": "Historie und Statistik",
+            "data": {
+              "import_history": "Gesamte Historie in die Statistik eintragen",
+              "spread_months": "Monatsverbrauch auf die Tage verteilen",
+              "rewrite_statistics": "Vorhandene Statistik angleichen"
+            },
+            "data_description": {
+              "import_history": "Füllt die Langzeitstatistik (Energie-Dashboard) mit den Monaten vor der Einrichtung und ordnet neue Monate dem richtigen Monat zu. Ausschalten löscht nichts, was schon eingetragen ist.",
+              "spread_months": "Das Portal kennt nur Monatswerte. Aus: Der Verbrauch eines Monats steht in der letzten Stunde des Monats. An: Er wird gleichmäßig auf alle Tage des Monats verteilt. Die Tageswerte sind dann berechnet, nicht gemessen. Die Monatssummen bleiben gleich. Betrifft nur die eingetragene Historie, nicht die Werte der Sensoren.",
+              "rewrite_statistics": "Betrifft Statistiken, die es vor dieser Integration schon gab, z. B. vom Add-on. An: Sie werden durch die Werte aus dem Portal ersetzt und um fehlende Monate ergänzt. Aus: Sie bleiben, wie sie sind, und bekommen keine Historie. Lege vorher ein Backup an, die alten Werte sind sonst verloren."
+            }
+          },
+          "updates": {
+            "name": "Abruf und Benachrichtigung",
+            "data": {
+              "notify": "Bei neuen Werten benachrichtigen",
+              "scan_interval_hours": "Abrufintervall"
+            },
+            "data_description": {
+              "notify": "Zeigt in Home Assistant eine Benachrichtigung, sobald das Portal einen neuen Monat hat, mit dem Verbrauch dieses Monats. Das kommt etwa einmal im Monat vor. Meldet auch, wenn das Portal einen neuen Zähler hat, den du auswählen kannst.",
+              "scan_interval_hours": "Das Portal hat nur einen Wert pro Monat. Einmal am Tag reicht."
+            }
+          }
+        }
+      }
+    },
+    "error": {
+      "no_meter_selected": "Wähle mindestens einen Verbrauchssensor.",
+      "nothing_measured": "Im Light-Modus gibt es keine witterungsbereinigten Werte. Wähle mindestens einen anderen Verbrauchssensor."
+    },
+    "abort": {
+      "not_loaded": "Die Integration muss laufen, damit du ihre Einstellungen ändern kannst."
+    }
+  },
+  "selector": {
+    "portal": {
+      "options": {
+        "munich": "BRUNATA-METRONA München (nutzerportal.brunata-muenchen.de)",
+        "other": "Anderes Portal (Adresse eingeben)"
+      }
+    },
+    "extras": {
+      "options": {
+        "last_month": "Verbrauch im letzten Monat",
+        "previous_forecast": "Vorjahr und Prognose",
+        "current_month": "Schätzung für den laufenden Monat",
+        "property_average": "Durchschnitt der Liegenschaft",
+        "national_average": "Bundesdurchschnitt",
+        "property_percent": "Hausvergleich in Prozent",
+        "property_percent_month": "Hausvergleich nur für den letzten Monat",
+        "rooms": "Verbrauch je Raum",
+        "rooms_adjusted": "Verbrauch je Raum, witterungsbereinigt"
+      }
+    }
+  },
+  "device": {
+    "heating": {
+      "name": "{flat} Heizung{suffix}"
+    },
+    "heating_room": {
+      "name": "{flat} Heizung{suffix} {room}"
+    },
+    "hot_water": {
+      "name": "{flat} Warmwasser{suffix}"
+    },
+    "hot_water_room": {
+      "name": "{flat} Warmwasser{suffix} {room}"
+    },
+    "cold_water": {
+      "name": "{flat} Kaltwasser{suffix}"
+    },
+    "cold_water_room": {
+      "name": "{flat} Kaltwasser{suffix} {room}"
+    },
+    "other": {
+      "name": "{flat} Verbrauch{suffix}"
+    },
+    "other_room": {
+      "name": "{flat} Verbrauch{suffix} {room}"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "adjusted": {
+        "name": "Witterungsbereinigt"
+      },
+      "cold_water_consumption": {
+        "name": "Kaltwasser{suffix}{unit}"
+      },
+      "cold_water_room": {
+        "state_attributes": {
+          "share": {
+            "name": "Anteil an der Wohnung (%)"
+          },
+          "portal_value": {
+            "name": "Wert im Portal"
+          },
+          "portal_unit": {
+            "name": "Einheit im Portal"
+          }
+        }
+      },
+      "current_month": {
+        "name": "Laufender Monat geschätzt"
+      },
+      "current_month_second_unit": {
+        "name": "{unit} laufender Monat geschätzt"
+      },
+      "data_as_of": {
+        "name": "Datenstand"
+      },
+      "forecast": {
+        "name": "Prognose"
+      },
+      "forecast_second_unit": {
+        "name": "{unit} Prognose"
+      },
+      "heating_consumption": {
+        "name": "Heizung{suffix}{unit}"
+      },
+      "heating_room": {
+        "state_attributes": {
+          "share": {
+            "name": "Anteil an der Wohnung (%)"
+          },
+          "portal_value": {
+            "name": "Wert im Portal"
+          },
+          "portal_unit": {
+            "name": "Einheit im Portal"
+          }
+        }
+      },
+      "hot_water_consumption": {
+        "name": "Warmwasser{suffix}{unit}"
+      },
+      "hot_water_room": {
+        "state_attributes": {
+          "share": {
+            "name": "Anteil an der Wohnung (%)"
+          },
+          "portal_value": {
+            "name": "Wert im Portal"
+          },
+          "portal_unit": {
+            "name": "Einheit im Portal"
+          }
+        }
+      },
+      "last_month": {
+        "name": "Letzter Monat",
+        "state_attributes": {
+          "month": {
+            "name": "Monat"
+          }
+        }
+      },
+      "last_month_second_unit": {
+        "name": "{unit} letzter Monat",
+        "state_attributes": {
+          "month": {
+            "name": "Monat"
+          }
+        }
+      },
+      "last_success": {
+        "name": "Letzter erfolgreicher Abruf"
+      },
+      "national_average": {
+        "name": "Bundesdurchschnitt"
+      },
+      "national_average_second_unit": {
+        "name": "{unit} Bundesdurchschnitt"
+      },
+      "other_consumption": {
+        "name": "Verbrauch{suffix}{unit}"
+      },
+      "other_room": {
+        "state_attributes": {
+          "share": {
+            "name": "Anteil an der Wohnung (%)"
+          },
+          "portal_value": {
+            "name": "Wert im Portal"
+          },
+          "portal_unit": {
+            "name": "Einheit im Portal"
+          }
+        }
+      },
+      "previous_year": {
+        "name": "Vorjahr"
+      },
+      "previous_year_second_unit": {
+        "name": "{unit} Vorjahr"
+      },
+      "property_average": {
+        "name": "Durchschnitt Liegenschaft",
+        "state_attributes": {
+          "own": {
+            "name": "Eigener Verbrauch"
+          },
+          "reference_user": {
+            "name": "Bundesdurchschnitt"
+          }
+        }
+      },
+      "property_average_second_unit": {
+        "name": "{unit} Durchschnitt Liegenschaft",
+        "state_attributes": {
+          "own": {
+            "name": "Eigener Verbrauch"
+          },
+          "reference_user": {
+            "name": "Bundesdurchschnitt"
+          }
+        }
+      },
+      "property_percent": {
+        "name": "Im Hausvergleich"
+      },
+      "property_percent_month": {
+        "name": "Im Hausvergleich letzter Monat"
+      },
+      "property_percent_month_second_unit": {
+        "name": "{unit} im Hausvergleich letzter Monat"
+      },
+      "property_percent_second_unit": {
+        "name": "{unit} im Hausvergleich"
+      },
+      "room_adjusted": {
+        "name": "Witterungsbereinigt",
+        "state_attributes": {
+          "share": {
+            "name": "Anteil an der Wohnung (%)"
+          },
+          "portal_value": {
+            "name": "Wert im Portal"
+          },
+          "portal_unit": {
+            "name": "Einheit im Portal"
+          }
+        }
+      }
+    },
+    "button": {
+      "refresh": {
+        "name": "Jetzt abrufen"
+      },
+      "reload_history": {
+        "name": "Historie neu aufbauen"
+      }
+    }
+  },
+  "issues": {
+    "update_failing": {
+      "title": "Brunata-Portal: Abruf schlägt fehl",
+      "description": "Die letzten Abrufe sind fehlgeschlagen ({code}). Die Sensoren behalten die letzten bekannten Monatswerte. Das Portal hat manchmal einige Tage lang Störungen. Wenn du dich im Browser anmelden kannst und die Meldung trotzdem bleibt, lade die Diagnose herunter und melde das Problem."
+    },
+    "addon_still_active": {
+      "title": "Das Add-on Brunata Fetcher läuft noch",
+      "description": "Das Add-on hat seine Entitäten wieder angelegt, obwohl diese Integration sie abgelöst hat. Beende das Add-on, schalte „Beim Systemstart starten“ aus und deinstalliere es. Lösche danach das MQTT-Gerät „BRUdirekt“."
+    },
+    "statistics_exist": {
+      "title": "Brunata: Historie nicht eingetragen",
+      "description": "Für {entities} gibt es schon Statistiken, die nicht von dieser Integration stammen. Sie wurden nicht verändert. Um die Historie einzutragen und sie anzugleichen, lege ein Backup an und schalte in den Einstellungen der Integration „Vorhandene Statistik angleichen“ ein."
+    }
+  },
+  "exceptions": {
+    "invalid_auth": {
+      "message": "Das Portal hat die Zugangsdaten abgelehnt."
+    },
+    "login_rejected": {
+      "message": "Das Portal hat die Anmeldung ohne klaren Grund abgelehnt ({code})."
+    },
+    "cannot_connect": {
+      "message": "Das Portal ist nicht erreichbar ({code})."
+    },
+    "unexpected_response": {
+      "message": "Das Portal hat unerwartet geantwortet ({code})."
+    },
+    "update_failed": {
+      "message": "Der Abruf ist fehlgeschlagen ({code})."
+    }
+  }
+}

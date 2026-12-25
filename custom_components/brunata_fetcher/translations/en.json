@@ -1,0 +1,420 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Choose the portal",
+        "description": "This integration reads the consumption data of the Brunata \"Nutzerportal\" (BRUdirekt). It is not affiliated with Brunata.",
+        "data": {
+          "portal": "Portal"
+        }
+      },
+      "portal_url": {
+        "title": "Other portal",
+        "description": "Enter the address of the login page, for example `{example}`. Only the host is used. It is checked before you enter any credentials.",
+        "data": {
+          "url": "Address of the login page"
+        }
+      },
+      "account": {
+        "title": "Sign in",
+        "description": "The credentials are sent only to **{host}**. After signing in, the integration checks which data the portal offers for your account. This takes a few seconds.",
+        "data": {
+          "email": "E-mail",
+          "password": "Password"
+        }
+      },
+      "units": {
+        "title": "Choose flats",
+        "description": "Your account has more than one flat.",
+        "data": {
+          "units": "Flats"
+        }
+      },
+      "data": {
+        "title": "Data found",
+        "description": "Newest values in the portal:\n\n{values}\n\nBilling periods: {periods} ({start} to {end})\n\nIs something missing or wrong? [Report a problem]({issue_url}). The report is prefilled, contains no personal data, and is only sent if you submit it on GitHub.",
+        "sections": {
+          "sensors": {
+            "name": "Sensors",
+            "data": {
+              "light": "Light mode: measured values only, one device",
+              "meters": "Consumption sensors",
+              "extras": "Additional sensors"
+            },
+            "data_description": {
+              "light": "On: All sensors are in a single device, without devices for each meter and room. There are only the consumption sensors selected below, without weather adjusted values. \"Additional sensors\" only apply when this is off. You can switch at any time.",
+              "meters": "Consumption since the start of the billing period, suitable for the energy dashboard.",
+              "extras": "Only data your account actually has is listed."
+            }
+          },
+          "history": {
+            "name": "History and statistics",
+            "data": {
+              "import_history": "Add the whole history to the statistics",
+              "spread_months": "Spread the consumption of a month over its days"
+            },
+            "data_description": {
+              "import_history": "Fills the long-term statistics (energy dashboard) with the months before the setup and assigns new months to the correct month. Turning it off does not delete anything that was already added.",
+              "spread_months": "The portal only knows values per month. Off: The consumption of a month is on the last hour of the month. On: It is spread evenly over all days of the month. The values of the days are then calculated, not measured. The totals of the months stay the same. This only affects the added history, not the values of the sensors."
+            }
+          },
+          "updates": {
+            "name": "Updates and notifications",
+            "data": {
+              "notify": "Notify about new values",
+              "scan_interval_hours": "Update interval"
+            },
+            "data_description": {
+              "notify": "Creates a notification in Home Assistant when the portal has a new month, with the consumption of that month. This happens about once a month. Also tells you when the portal has a new meter that you can select.",
+              "scan_interval_hours": "The portal only has one value per month. Once a day is enough."
+            }
+          }
+        }
+      },
+      "takeover": {
+        "title": "Replace the add-on",
+        "description": "Entities of a \"Brunata Fetcher\" add-on were found (add-on value → portal value):\n\n{entities}\n\n**Stop the add-on now and disable \"Start on boot\"**, otherwise it creates its entities again. New sensors then get the same entity ids, so dashboards, automations, history and statistics continue. Entities marked with ✗ are removed.\n\nChristoph Hornung's add-on includes an estimate for the current month in its values. They are higher than in the portal then. That is no problem.",
+        "data": {
+          "take_over": "Continue the entities of the add-on",
+          "rewrite_statistics": "Adjust the existing statistics"
+        },
+        "data_description": {
+          "take_over": "On: The new sensors replace the entities of the add-on and keep their entity ids. Off: Both run side by side, for example to compare them.",
+          "rewrite_statistics": "Affects statistics that existed before this integration, e.g. from the add-on. On: They are replaced by the values of the portal, and missing months are added. Off: They stay as they are and no history is added to them. Create a backup first, otherwise the old values are lost."
+        }
+      },
+      "credentials": {
+        "title": "Sign in again",
+        "description": "Enter the credentials for **{host}**. If they work in the browser, the portal may only have a temporary problem. Try again later then.",
+        "data": {
+          "email": "E-mail",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "This is not a valid https address.",
+      "cannot_connect": "The portal cannot be reached at the moment. Try again later.",
+      "invalid_auth": "E-mail or password is wrong.",
+      "login_rejected": "The portal rejected the login without a clear reason. Check the credentials in the browser before you try again: several failed attempts can lock your account.",
+      "nothing_selected": "Select at least one entry.",
+      "no_meter_selected": "Select at least one consumption sensor.",
+      "nothing_measured": "There are no weather adjusted values in light mode. Select at least one other consumption sensor.",
+      "incomplete": "The portal did not answer correctly for: {missing}. Close this dialog and start again, or continue without this data. You can add it later: *Reconfigure* in the menu (⋮) of the integration checks the account again."
+    },
+    "abort": {
+      "already_configured": "This account is already set up.",
+      "reauth_successful": "The new credentials work.",
+      "reconfigure_successful": "The credentials work. The settings offer everything the portal has for your account.",
+      "reconfigure_incomplete": "The credentials work, but the portal did not answer correctly for all data. Try *Reconfigure* again later if something is missing in the settings.",
+      "wrong_account": "These credentials belong to another account. Add it as a new entry instead.",
+      "unsupported_portal": "**{host}** does not use the SAP based portal this integration supports ({code}). No credentials were sent.\n\nPortals of other Brunata companies, for example Hamburg or Cologne, use different systems. [There are other projects for some of them.]({portals_url})\n\n[Report this portal]({issue_url})",
+      "portal_check_failed": "The login worked, but **{host}** answered in an unexpected way ({code}).\n\n[Report the problem]({issue_url}). The report contains no personal data:\n\n{report}",
+      "no_meters": "The portal **{host}** does not offer any readable consumption data for your account.\n\n[Report the problem]({issue_url}). The report contains no personal data:\n\n{report}"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Settings",
+        "sections": {
+          "sensors": {
+            "name": "Sensors",
+            "data": {
+              "light": "Light mode: measured values only, one device",
+              "meters": "Consumption sensors",
+              "extras": "Additional sensors"
+            },
+            "data_description": {
+              "light": "On: All sensors are in a single device, without devices for each meter and room. There are only the consumption sensors selected below, without weather adjusted values. \"Additional sensors\" only apply when this is off. You can switch at any time.",
+              "meters": "Consumption since the start of the billing period, suitable for the energy dashboard.",
+              "extras": "Only data your account actually has is listed. Something missing? *Reconfigure* in the menu (⋮) of the integration checks the account again."
+            }
+          },
+          "history": {
+            "name": "History and statistics",
+            "data": {
+              "import_history": "Add the whole history to the statistics",
+              "spread_months": "Spread the consumption of a month over its days",
+              "rewrite_statistics": "Adjust existing statistics"
+            },
+            "data_description": {
+              "import_history": "Fills the long-term statistics (energy dashboard) with the months before the setup and assigns new months to the correct month. Turning it off does not delete anything that was already added.",
+              "spread_months": "The portal only knows values per month. Off: The consumption of a month is on the last hour of the month. On: It is spread evenly over all days of the month. The values of the days are then calculated, not measured. The totals of the months stay the same. This only affects the added history, not the values of the sensors.",
+              "rewrite_statistics": "Affects statistics that existed before this integration, e.g. from the add-on. On: They are replaced by the values of the portal, and missing months are added. Off: They stay as they are and no history is added to them. Create a backup first, otherwise the old values are lost."
+            }
+          },
+          "updates": {
+            "name": "Updates and notifications",
+            "data": {
+              "notify": "Notify about new values",
+              "scan_interval_hours": "Update interval"
+            },
+            "data_description": {
+              "notify": "Creates a notification in Home Assistant when the portal has a new month, with the consumption of that month. This happens about once a month. Also tells you when the portal has a new meter that you can select.",
+              "scan_interval_hours": "The portal only has one value per month. Once a day is enough."
+            }
+          }
+        }
+      }
+    },
+    "error": {
+      "no_meter_selected": "Select at least one consumption sensor.",
+      "nothing_measured": "There are no weather adjusted values in light mode. Select at least one other consumption sensor."
+    },
+    "abort": {
+      "not_loaded": "The integration must be running to change its settings."
+    }
+  },
+  "selector": {
+    "portal": {
+      "options": {
+        "munich": "BRUNATA-METRONA Munich (nutzerportal.brunata-muenchen.de)",
+        "other": "Other portal (enter address)"
+      }
+    },
+    "extras": {
+      "options": {
+        "last_month": "Consumption of the last month",
+        "previous_forecast": "Previous year and forecast",
+        "current_month": "Estimate for the current month",
+        "property_average": "Average of the property",
+        "national_average": "National average",
+        "property_percent": "Comparison with the property in percent",
+        "property_percent_month": "Comparison with the property for the last month alone",
+        "rooms": "Consumption per room",
+        "rooms_adjusted": "Consumption per room, weather adjusted"
+      }
+    }
+  },
+  "device": {
+    "heating": {
+      "name": "{flat} Heating{suffix}"
+    },
+    "heating_room": {
+      "name": "{flat} Heating{suffix} {room}"
+    },
+    "hot_water": {
+      "name": "{flat} Hot water{suffix}"
+    },
+    "hot_water_room": {
+      "name": "{flat} Hot water{suffix} {room}"
+    },
+    "cold_water": {
+      "name": "{flat} Cold water{suffix}"
+    },
+    "cold_water_room": {
+      "name": "{flat} Cold water{suffix} {room}"
+    },
+    "other": {
+      "name": "{flat} Consumption{suffix}"
+    },
+    "other_room": {
+      "name": "{flat} Consumption{suffix} {room}"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "adjusted": {
+        "name": "Weather adjusted"
+      },
+      "cold_water_consumption": {
+        "name": "Cold water{suffix}{unit}"
+      },
+      "cold_water_room": {
+        "state_attributes": {
+          "share": {
+            "name": "Share of the flat (%)"
+          },
+          "portal_value": {
+            "name": "Value in the portal"
+          },
+          "portal_unit": {
+            "name": "Unit in the portal"
+          }
+        }
+      },
+      "current_month": {
+        "name": "Current month estimate"
+      },
+      "current_month_second_unit": {
+        "name": "{unit} current month estimate"
+      },
+      "data_as_of": {
+        "name": "Data as of"
+      },
+      "forecast": {
+        "name": "Forecast"
+      },
+      "forecast_second_unit": {
+        "name": "{unit} forecast"
+      },
+      "heating_consumption": {
+        "name": "Heating{suffix}{unit}"
+      },
+      "heating_room": {
+        "state_attributes": {
+          "share": {
+            "name": "Share of the flat (%)"
+          },
+          "portal_value": {
+            "name": "Value in the portal"
+          },
+          "portal_unit": {
+            "name": "Unit in the portal"
+          }
+        }
+      },
+      "hot_water_consumption": {
+        "name": "Hot water{suffix}{unit}"
+      },
+      "hot_water_room": {
+        "state_attributes": {
+          "share": {
+            "name": "Share of the flat (%)"
+          },
+          "portal_value": {
+            "name": "Value in the portal"
+          },
+          "portal_unit": {
+            "name": "Unit in the portal"
+          }
+        }
+      },
+      "last_month": {
+        "name": "Last month",
+        "state_attributes": {
+          "month": {
+            "name": "Month"
+          }
+        }
+      },
+      "last_month_second_unit": {
+        "name": "{unit} last month",
+        "state_attributes": {
+          "month": {
+            "name": "Month"
+          }
+        }
+      },
+      "last_success": {
+        "name": "Last successful update"
+      },
+      "national_average": {
+        "name": "National average"
+      },
+      "national_average_second_unit": {
+        "name": "{unit} national average"
+      },
+      "other_consumption": {
+        "name": "Consumption{suffix}{unit}"
+      },
+      "other_room": {
+        "state_attributes": {
+          "share": {
+            "name": "Share of the flat (%)"
+          },
+          "portal_value": {
+            "name": "Value in the portal"
+          },
+          "portal_unit": {
+            "name": "Unit in the portal"
+          }
+        }
+      },
+      "previous_year": {
+        "name": "Previous year"
+      },
+      "previous_year_second_unit": {
+        "name": "{unit} previous year"
+      },
+      "property_average": {
+        "name": "Property average",
+        "state_attributes": {
+          "own": {
+            "name": "Own consumption"
+          },
+          "reference_user": {
+            "name": "National average"
+          }
+        }
+      },
+      "property_average_second_unit": {
+        "name": "{unit} property average",
+        "state_attributes": {
+          "own": {
+            "name": "Own consumption"
+          },
+          "reference_user": {
+            "name": "National average"
+          }
+        }
+      },
+      "property_percent": {
+        "name": "Compared to property"
+      },
+      "property_percent_month": {
+        "name": "Compared to property last month"
+      },
+      "property_percent_month_second_unit": {
+        "name": "{unit} compared to property last month"
+      },
+      "property_percent_second_unit": {
+        "name": "{unit} compared to property"
+      },
+      "room_adjusted": {
+        "name": "Weather adjusted",
+        "state_attributes": {
+          "share": {
+            "name": "Share of the flat (%)"
+          },
+          "portal_value": {
+            "name": "Value in the portal"
+          },
+          "portal_unit": {
+            "name": "Unit in the portal"
+          }
+        }
+      }
+    },
+    "button": {
+      "refresh": {
+        "name": "Update now"
+      },
+      "reload_history": {
+        "name": "Rebuild history"
+      }
+    }
+  },
+  "issues": {
+    "update_failing": {
+      "title": "Brunata portal: updates are failing",
+      "description": "The last updates failed ({code}). The sensors keep the last known month end values. The portal sometimes has problems for a few days. If you can sign in with the browser and this does not go away, download the diagnostics and report it."
+    },
+    "addon_still_active": {
+      "title": "The Brunata Fetcher add-on is still active",
+      "description": "The add-on has created its entities again although this integration has replaced them. Stop the add-on, disable \"Start on boot\" and uninstall it. Then delete the MQTT device \"BRUdirekt\"."
+    },
+    "statistics_exist": {
+      "title": "Brunata: history was not added",
+      "description": "There are already statistics for {entities} that this integration did not create. They were not changed. To add the history and adjust them, create a backup and enable \"Adjust existing statistics\" in the settings of the integration."
+    }
+  },
+  "exceptions": {
+    "invalid_auth": {
+      "message": "The portal rejected the credentials."
+    },
+    "login_rejected": {
+      "message": "The portal rejected the login without a clear reason ({code})."
+    },
+    "cannot_connect": {
+      "message": "The portal cannot be reached ({code})."
+    },
+    "unexpected_response": {
+      "message": "The portal answered in an unexpected way ({code})."
+    },
+    "update_failed": {
+      "message": "The update failed ({code})."
+    }
+  }
+}

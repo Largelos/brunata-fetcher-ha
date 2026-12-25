@@ -1,0 +1,98 @@
+{
+  "entity": {
+    "sensor": {
+      "adjusted": {
+        "default": "mdi:weather-partly-snowy"
+      },
+      "cold_water_consumption": {
+        "default": "mdi:water"
+      },
+      "cold_water_room": {
+        "default": "mdi:water"
+      },
+      "current_month": {
+        "default": "mdi:calendar-clock"
+      },
+      "current_month_second_unit": {
+        "default": "mdi:calendar-clock"
+      },
+      "data_as_of": {
+        "default": "mdi:calendar-check"
+      },
+      "forecast": {
+        "default": "mdi:chart-line"
+      },
+      "forecast_second_unit": {
+        "default": "mdi:chart-line"
+      },
+      "heating_consumption": {
+        "default": "mdi:radiator"
+      },
+      "heating_room": {
+        "default": "mdi:radiator"
+      },
+      "hot_water_consumption": {
+        "default": "mdi:water-thermometer"
+      },
+      "hot_water_room": {
+        "default": "mdi:water-thermometer"
+      },
+      "last_month": {
+        "default": "mdi:calendar-month"
+      },
+      "last_month_second_unit": {
+        "default": "mdi:calendar-month"
+      },
+      "last_success": {
+        "default": "mdi:cloud-check"
+      },
+      "national_average": {
+        "default": "mdi:flag"
+      },
+      "national_average_second_unit": {
+        "default": "mdi:flag"
+      },
+      "other_consumption": {
+        "default": "mdi:counter"
+      },
+      "other_room": {
+        "default": "mdi:counter"
+      },
+      "previous_year": {
+        "default": "mdi:calendar-arrow-left"
+      },
+      "previous_year_second_unit": {
+        "default": "mdi:calendar-arrow-left"
+      },
+      "property_average": {
+        "default": "mdi:home-group"
+      },
+      "property_average_second_unit": {
+        "default": "mdi:home-group"
+      },
+      "property_percent": {
+        "default": "mdi:home-percent"
+      },
+      "property_percent_month": {
+        "default": "mdi:home-percent"
+      },
+      "property_percent_month_second_unit": {
+        "default": "mdi:home-percent"
+      },
+      "property_percent_second_unit": {
+        "default": "mdi:home-percent"
+      },
+      "room_adjusted": {
+        "default": "mdi:weather-partly-snowy"
+      }
+    },
+    "button": {
+      "refresh": {
+        "default": "mdi:refresh"
+      },
+      "reload_history": {
+        "default": "mdi:history"
+      }
+    }
+  }
+}

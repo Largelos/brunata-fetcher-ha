@@ -1,0 +1,29 @@
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+# Its plugin does not work with the httpx of Home Assistant 2026.12, not needed here
+addopts = "-p no:respx"
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["ASYNC", "B", "D", "E", "F", "I", "PLC", "RUF", "S", "SIM", "UP", "W"]
+ignore = [
+  "D203", # one blank line before class docstring
+  "D213", # summary on the second line
+  "E501", # the formatter takes care of it
+  "RUF001", # en dash in texts
+]
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = true
+known-first-party = ["custom_components", "tests"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+follow_imports = "silent"

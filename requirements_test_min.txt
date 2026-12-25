@@ -1,0 +1,5 @@
+# Oldest supported Home Assistant version, 2026.5
+pytest-homeassistant-custom-component==0.13.333
+# Pinned by that Home Assistant version, needed by the test fixtures
+habluetooth==6.1.0
+paho-mqtt==2.1.0

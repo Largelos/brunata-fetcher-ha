@@ -1,0 +1,23 @@
+name: Portal check
+description: Result of the check during setup, or another portal
+labels: [portal]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is usually filled by the integration. Please check that the
+        report contains nothing you do not want to publish.
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: Filled automatically if you used the link in Home Assistant.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What is missing or wrong?
+      description: You can write in German or English.
+    validations:
+      required: false

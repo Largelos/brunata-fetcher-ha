@@ -1,0 +1,272 @@
+"""Keep the statistics of the consumption sensors up to date."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from dataclasses import dataclass
+from datetime import date, datetime
+import logging
+
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.event import async_call_later
+from homeassistant.util import dt as dt_util
+
+from .api import Meter
+from .const import (
+    CONF_IMPORT_HISTORY,
+    CONF_METERS,
+    CONF_REWRITE_STATISTICS,
+    CONF_SPREAD_MONTHS,
+    CONF_TOOK_OVER,
+    DOMAIN,
+    ISSUE_STATISTICS_EXIST,
+)
+from .coordinator import BrunataConfigEntry
+from .models import BrunataData, PeriodHistory, UnitData
+from .sensor_units import room_energy_key, unit_of_measurement
+from .statistics import (
+    Mark,
+    Point,
+    Result,
+    async_write_history,
+    async_write_measurements,
+    build_points,
+    measurement_signature,
+    signature,
+)
+
+_LOGGER = logging.getLogger(__name__)
+# The recorder compiles short-term statistics every five minutes. Until then the
+# operating system has also saved what the recorder has written.
+_RETRY_SECONDS = 330
+_MAX_TRIES = 24
+
+
+@dataclass(frozen=True, slots=True)
+class _Consumption:
+    """History of a sensor that counts."""
+
+    unique_id: str
+    unit: str
+    history: list[PeriodHistory]
+
+
+@dataclass(frozen=True, slots=True)
+class _Measurement:
+    """History of a sensor that measures."""
+
+    unique_id: str
+    values: dict[date, float]
+
+
+class HistoryWriter:
+    """Write new months after the recorder has seen the new state."""
+
+    def __init__(self, hass: HomeAssistant, entry: BrunataConfigEntry) -> None:
+        """Initialize the writer."""
+        self._hass = hass
+        self._entry = entry
+        self._coordinator = entry.runtime_data
+        self._cancel_retry: CALLBACK_TYPE | None = None
+        self._tries = 0
+        self._running = False
+        self._again = False
+        self.results: dict[str, str] = {}
+
+    @callback
+    def async_start(self) -> None:
+        """Start listening for new data."""
+        if (
+            not self._entry.options[CONF_IMPORT_HISTORY]
+            or "recorder" not in self._hass.config.components
+        ):
+            return
+        self._entry.async_on_unload(
+            self._coordinator.async_add_listener(self._async_updated)
+        )
+        self._entry.async_on_unload(self._async_cancel_retry)
+        self._async_updated()
+
+    @callback
+    def _async_cancel_retry(self) -> None:
+        """Cancel a planned retry."""
+        if self._cancel_retry:
+            self._cancel_retry()
+            self._cancel_retry = None
+
+    @callback
+    def _async_updated(self) -> None:
+        """Handle new data."""
+        if self._hass.is_stopping:
+            # The update was cancelled, and the recorder closes its database.
+            return
+        self._tries = 0
+        self._async_schedule()
+        self._coordinator.async_start_details()
+
+    @callback
+    def _async_schedule(self, _now: datetime | None = None) -> None:
+        """Run in the background."""
+        self._async_cancel_retry()
+        self._entry.async_create_background_task(
+            self._hass, self.async_run(), f"{DOMAIN} statistics"
+        )
+
+    async def async_run(self) -> None:
+        """Write the history of all sensors that have changed."""
+        if self._running:
+            self._again = True
+            return
+        self._running = True
+        try:
+            while True:
+                self._again = False
+                pending = await self._async_write_all()
+                if not self._again:
+                    break
+        finally:
+            self._running = False
+        if not pending:
+            return
+        self._tries += 1
+        if self._tries < _MAX_TRIES:
+            self._cancel_retry = async_call_later(
+                self._hass, _RETRY_SECONDS, self._async_schedule
+            )
+        else:
+            _LOGGER.info(
+                "The recorder has no statistics for some sensors, "
+                "their history was not added"
+            )
+
+    def _series(self, unit: UnitData) -> Iterator[_Consumption | _Measurement]:
+        """Return the history of everything that may be a sensor."""
+        for key, meter in unit.meters.items():
+            yield _Consumption(
+                f"{unit.unit_id}_{key}",
+                unit_of_measurement(meter.unit_code, meter.unit_label),
+                meter.history,
+            )
+        for room in unit.rooms:
+            for adjusted in (False, True):
+                if energy := room_energy_key(room, unit, adjusted=adjusted):
+                    yield _Consumption(
+                        f"{unit.unit_id}_{room.key}{'_adjusted' if adjusted else '_kwh'}",
+                        unit_of_measurement("KWH", "kWh"),
+                        unit.room_history(room, energy),
+                    )
+        # Later values are recorded by Home Assistant.
+        created = dt_util.as_local(self._entry.created_at).date()
+        for key in self._entry.options[CONF_METERS]:
+            if Meter.from_key(key).weather_adjusted:
+                continue
+            for suffix, values in (
+                ("property_percent", unit.comparison_history(key)),
+                ("property_percent_month", unit.month_comparison_history(key)),
+            ):
+                yield _Measurement(
+                    f"{unit.unit_id}_{key}_{suffix}",
+                    {day: value for day, value in values.items() if day < created},
+                )
+
+    async def _async_write_all(self) -> bool:
+        """Write all sensors. Return True if something has to wait."""
+        data = self._coordinator.data
+        changed = False
+        kept: list[str] = []
+        registry = er.async_get(self._hass)
+        self.results = {}
+        for unit in data.units.values():
+            for series in self._series(unit):
+                entity_id = registry.async_get_entity_id(
+                    "sensor", DOMAIN, series.unique_id
+                )
+                if not entity_id:
+                    continue
+                before = data.statistics.get(series.unique_id)
+                if isinstance(series, _Consumption):
+                    result = await self._async_write_consumption(
+                        data, entity_id, series
+                    )
+                    if result is Result.KEPT:
+                        kept.append(entity_id)
+                else:
+                    result = await self._async_write_measurement(
+                        data, entity_id, series
+                    )
+                if result:
+                    self.results[series.unique_id] = result
+                changed |= data.statistics.get(series.unique_id) != before
+        if changed and self._coordinator.data is data:
+            await self._coordinator.async_save()
+        self._async_report_kept(kept)
+        return bool({Result.PENDING, Result.WRITTEN} & set(self.results.values()))
+
+    async def _async_write_consumption(
+        self, data: BrunataData, entity_id: str, series: _Consumption
+    ) -> Result:
+        """Write the history of a sensor that counts."""
+        points: list[Point] = build_points(
+            series.history,
+            dt_util.get_default_time_zone(),
+            spread=self._entry.options.get(CONF_SPREAD_MONTHS, False),
+        )
+        rewrite = self._entry.options[CONF_REWRITE_STATISTICS]
+        mark = signature(entity_id, points)
+        known = data.statistics.get(series.unique_id)
+        if known == mark:
+            return Result.DONE
+        if known == Mark.KEPT and not rewrite:
+            return Result.KEPT
+        result = await async_write_history(
+            self._hass,
+            entity_id,
+            series.unit,
+            points,
+            self._entry.created_at,
+            # Statistics that were written before may always be corrected.
+            rewrite=rewrite or known not in (None, Mark.KEPT),
+        )
+        if result is Result.DONE:
+            data.statistics[series.unique_id] = mark
+        elif result is Result.WRITTEN:
+            data.statistics[series.unique_id] = Mark.OUTDATED
+        elif result is Result.KEPT:
+            data.statistics[series.unique_id] = Mark.KEPT
+        return result
+
+    async def _async_write_measurement(
+        self, data: BrunataData, entity_id: str, series: _Measurement
+    ) -> Result | None:
+        """Write the history of a sensor that measures."""
+        if not series.values:
+            return None
+        mark = measurement_signature(entity_id, series.values)
+        if data.statistics.get(series.unique_id) == mark:
+            return Result.DONE
+        result = await async_write_measurements(
+            self._hass, entity_id, series.values, dt_util.get_default_time_zone()
+        )
+        if result is Result.DONE:
+            data.statistics[series.unique_id] = mark
+        return result
+
+    @callback
+    def _async_report_kept(self, entity_ids: list[str]) -> None:
+        """Tell the user why the history is missing."""
+        issue_id = f"{ISSUE_STATISTICS_EXIST}_{self._entry.entry_id}"
+        # With a takeover the user was already asked.
+        if not entity_ids or self._entry.data.get(CONF_TOOK_OVER):
+            ir.async_delete_issue(self._hass, DOMAIN, issue_id)
+            return
+        ir.async_create_issue(
+            self._hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_STATISTICS_EXIST,
+            translation_placeholders={"entities": ", ".join(entity_ids)},
+        )
