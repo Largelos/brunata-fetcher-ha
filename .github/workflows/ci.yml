@@ -50,5 +50,3 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          # Only needed for the default repository list of HACS
-          ignore: brands

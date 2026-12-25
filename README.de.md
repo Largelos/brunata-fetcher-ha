@@ -4,6 +4,9 @@
 
 [![CI](https://github.com/MtheK/brunata-fetcher-ha/actions/workflows/ci.yml/badge.svg)](https://github.com/MtheK/brunata-fetcher-ha/actions/workflows/ci.yml)
 [![HACS](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz)
+[![Version](https://img.shields.io/github/v/release/MtheK/brunata-fetcher-ha?label=Version)](https://github.com/MtheK/brunata-fetcher-ha/releases)
+[![Home Assistant](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FMtheK%2Fbrunata-fetcher-ha%2Fmain%2Fhacs.json&query=%24.homeassistant&prefix=%E2%89%A5%20&label=Home%20Assistant&color=41BDF5)](https://www.home-assistant.io)
+[![Lizenz](https://img.shields.io/github/license/MtheK/brunata-fetcher-ha?label=License)](https://github.com/MtheK/brunata-fetcher-ha/blob/main/LICENSE)
 
 Heizung, Warmwasser und Kaltwasser aus dem **Brunata-Nutzerportal München**
 (nutzerportal.brunata-muenchen.de, App „BRUdirekt“) in Home Assistant, mit allen
@@ -59,11 +62,18 @@ Alle anderen bekannten Portale nutzen andere Systeme. Für die meisten davon gib
 
 Benötigt Home Assistant 2026.5 oder neuer.
 
-1. Repository hinzufügen:
+1. Öffne die Integration in deinem Home Assistant und bestätige, dass das Repository
+   hinzugefügt wird:
+
+   [![Integration in deinem Home Assistant öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=MtheK&repository=brunata-fetcher-ha&category=integration)
+
+   Verlangt Home Assistant vorher eine Verbindung zu GitHub, stelle sie her und klicke
+   dann noch einmal auf den Knopf.
+
+   Oder füge `https://github.com/MtheK/brunata-fetcher-ha` mit dem Typ *Integration*
+   selbst hinzu:
    - Home Assistant 2026.11 oder neuer: *Einstellungen → Marketplace → Über Link hinzufügen*
    - Ältere Versionen: HACS → ⋮ → *Benutzerdefinierte Repositories*
-
-   mit `https://github.com/MtheK/brunata-fetcher-ha`, Typ *Integration*
 2. **Brunata Nutzerportal (BRUdirekt)** herunterladen. Ein Neustart ist nur nötig, wenn
    Home Assistant ihn unter *Einstellungen → Reparaturen* verlangt, zum Beispiel nach
    einem Update

@@ -4,6 +4,9 @@
 
 [![CI](https://github.com/MtheK/brunata-fetcher-ha/actions/workflows/ci.yml/badge.svg)](https://github.com/MtheK/brunata-fetcher-ha/actions/workflows/ci.yml)
 [![HACS](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz)
+[![Version](https://img.shields.io/github/v/release/MtheK/brunata-fetcher-ha?label=Version)](https://github.com/MtheK/brunata-fetcher-ha/releases)
+[![Home Assistant](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FMtheK%2Fbrunata-fetcher-ha%2Fmain%2Fhacs.json&query=%24.homeassistant&prefix=%E2%89%A5%20&label=Home%20Assistant&color=41BDF5)](https://www.home-assistant.io)
+[![License](https://img.shields.io/github/license/MtheK/brunata-fetcher-ha?label=License)](https://github.com/MtheK/brunata-fetcher-ha/blob/main/LICENSE)
 
 Heating, hot water and cold water from the **Brunata "Nutzerportal" in Munich**
 (nutzerportal.brunata-muenchen.de, app "BRUdirekt") in Home Assistant, including
@@ -57,11 +60,17 @@ All other known portals use different systems. There are
 
 Requires Home Assistant 2026.5 or newer.
 
-1. Add the repository:
+1. Open the integration in your Home Assistant and confirm that the repository is added:
+
+   [![Open the integration in your Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=MtheK&repository=brunata-fetcher-ha&category=integration)
+
+   If Home Assistant asks for a connection to GitHub first, connect it and click the
+   button again.
+
+   Or add `https://github.com/MtheK/brunata-fetcher-ha` with the type *Integration*
+   yourself:
    - Home Assistant 2026.11 or newer: *Settings → Marketplace → Add from link*
    - Older versions: HACS → ⋮ → *Custom repositories*
-
-   with `https://github.com/MtheK/brunata-fetcher-ha`, type *Integration*
 2. Download **Brunata Nutzerportal (BRUdirekt)**. A restart is only needed if Home
    Assistant asks for it in *Settings → Repairs*, for example after an update
 3. *Settings → Devices & services → Add integration →* **Brunata Nutzerportal**
