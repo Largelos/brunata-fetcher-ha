@@ -39,7 +39,10 @@ from custom_components.brunata_fetcher.const import (
     CONF_UNITS,
     DOMAIN,
 )
-from custom_components.brunata_fetcher.language import LANGUAGES
+from custom_components.brunata_fetcher.language import (
+    LANGUAGES,
+    async_language_labels,
+)
 
 from .common import MockConfigEntry
 from .conftest import ALL_EXTRAS, ALL_METERS, defaults, in_sections
@@ -238,10 +241,10 @@ async def test_dialog_language(
         assert response.status == 200
         return await response.json()
 
-    def _meters(result: dict[str, Any]) -> list[str]:
+    def _labels(result: dict[str, Any], name: str) -> list[str]:
         [sensors] = [g for g in result["data_schema"] if g["name"] == "sensors"]
-        [meters] = [f for f in sensors["schema"] if f["name"] == CONF_METERS]
-        return [option["label"] for option in meters["selector"]["select"]["options"]]
+        [field] = [f for f in sensors["schema"] if f["name"] == name]
+        return [option["label"] for option in field["selector"]["select"]["options"]]
 
     result = await _post("flow", {"handler": DOMAIN})
     result = await _post(f"flow/{result['flow_id']}", {CONF_PORTAL: "munich"})
@@ -256,9 +259,85 @@ async def test_dialog_language(
     assert texts["end"] == ("30.11.2026" if german else "2026-11-30")
     adjusted = {"Heizung": "witterungsbereinigt", "Heating": "weather adjusted"}
     assert texts["missing"] == f"{heating} (kWh, {adjusted[heating]})"
-    assert _meters(result)[0] == f"{heating} (kWh)"
     options = await _post("options/flow", {"handler": entry.entry_id})
-    assert _meters(options)[0] == f"{heating} (kWh)"
+    automatic = "Wie Home Assistant" if german else "Same as Home Assistant"
+    example = {"de": "Heizung", "en": "Heating"}[system]
+    for dialog in (result, options):
+        assert _labels(dialog, CONF_METERS)[0] == f"{heating} (kWh)"
+        # The examples have the language of the sensors instead.
+        assert _labels(dialog, CONF_LANGUAGE) == [
+            f"{automatic} ({example})",
+            "Deutsch (Heizung)",
+            "English (Heating)",
+        ]
+
+
+@pytest.mark.parametrize("light", [False, True])
+async def test_language_example(
+    hass: HomeAssistant, portal: FakePortal, entry: MockConfigEntry, light: bool
+) -> None:
+    """The dialog shows the name that the sensor has after it, but not before."""
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_LIGHT: light}
+    )
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    def _name() -> str:
+        state = hass.states.get("sensor.brudirekt_heating")
+        return state.attributes["friendly_name"].removeprefix("BRUdirekt ")
+
+    options = hass.config_entries.options
+    for language, name in (
+        ("de", "Heizung"),
+        ("auto", "Heating"),
+        ("de", "Heizung"),
+        ("en", "Heating"),
+    ):
+        before = _name()
+        result = await options.async_init(entry.entry_id)
+        [field] = [
+            selector
+            for field, selector in result["data_schema"]
+            .schema["sensors"]
+            .schema.schema.items()
+            if field == CONF_LANGUAGE
+        ]
+        [label] = [
+            option["label"]
+            for option in field.config["options"]
+            if option["value"] == language
+        ]
+        assert label.endswith(f" ({name})")
+        assert _name() == before != name
+        data = {**defaults(result), CONF_LANGUAGE: language}
+        await options.async_configure(result["flow_id"], in_sections(data))
+        await hass.async_block_till_done()
+        assert _name() == name
+
+
+@pytest.mark.parametrize(
+    ("key", "examples"),
+    [
+        ("kw02_native", ["Cold water 2", "Kaltwasser 2"]),
+        ("xy01_native", ["Consumption XY01", "Verbrauch XY01"]),
+        (None, None),
+    ],
+)
+async def test_language_labels(
+    hass: HomeAssistant, key: str | None, examples: list[str] | None
+) -> None:
+    """The example is a meter of the account, if there is any."""
+    labels = await async_language_labels(hass, "en", key)
+    assert tuple(labels) == LANGUAGES
+    names = ["Same as Home Assistant", "Deutsch", "English"]
+    if examples:
+        english, german = examples
+        names = [
+            f"{name} ({example})"
+            for name, example in zip(names, (english, german, english), strict=True)
+        ]
+    assert list(labels.values()) == names
 
 
 async def test_light_mode(hass: HomeAssistant, portal: FakePortal) -> None:

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2
+
+- The dialogs show an example for each language of the sensors, and the settings say that
+  the names only change when you submit the dialog
+- README: clearer overview of the other portals and projects
+
 ## 0.2.1
 
 - New option for the language of sensors, devices and notifications, independent of the

@@ -46,7 +46,7 @@
               "light": "On: All sensors are in a single device, without devices for each meter and room. There are only the consumption sensors selected below, without weather adjusted values. There are no additional sensors then, but your selection is remembered. You can switch at any time.",
               "meters": "Consumption since the start of the billing period, suitable for the energy dashboard.",
               "extras": "Only data your account actually has is listed.",
-              "language": "Applies to the names of sensors and devices and to notifications. Existing entity ids stay the same. You can change the language of this dialog in your Home Assistant profile."
+              "language": "Applies to the names of sensors and devices and to notifications. The name in brackets is an example. Existing entity ids stay the same. You can change the language of this dialog in your Home Assistant profile."
             }
           },
           "history": {
@@ -135,7 +135,7 @@
               "light": "On: All sensors are in a single device, without devices for each meter and room. There are only the consumption sensors selected below, without weather adjusted values. There are no additional sensors then, but your selection is remembered. You can switch at any time.",
               "meters": "Consumption since the start of the billing period, suitable for the energy dashboard.",
               "extras": "Only data your account actually has is listed. Something missing? *Reconfigure* in the menu (⋮) of the integration checks the account again.",
-              "language": "Applies to the names of sensors and devices and to notifications. Existing entity ids stay the same. You can change the language of this dialog in your Home Assistant profile."
+              "language": "The names only change when you submit this dialog. The name in brackets is an example. Applies to the names of sensors and devices and to notifications. Existing entity ids stay the same. You can change the language of this dialog in your Home Assistant profile."
             }
           },
           "history": {

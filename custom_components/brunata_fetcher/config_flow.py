@@ -15,7 +15,7 @@ from homeassistant.config_entries import (
     OptionsFlowWithReload,
 )
 from homeassistant.const import CONF_EMAIL, CONF_LANGUAGE, CONF_PASSWORD, CONF_URL
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers.selector import (
     BooleanSelector,
@@ -81,7 +81,7 @@ from .const import (
 )
 from .coordinator import BrunataConfigEntry
 from .formats import NO_VALUE, format_date, format_state, format_value
-from .language import LANGUAGE_AUTO, LANGUAGES, async_dialog_language
+from .language import LANGUAGE_AUTO, async_dialog_language, async_language_labels
 from .names import extra_label, meter_label
 from .portal_check import PortalCheck, async_check, create_report, issue_url
 from .selection import is_light, selected_extras, selected_meters
@@ -156,13 +156,15 @@ def _optional_if(switch: str, value: bool, field: str, default: Any) -> vol.Opti
     )
 
 
-def _data_fields(
-    language: str,
+async def _async_data_fields(
+    hass: HomeAssistant,
     meters: Mapping[str, str],
     extras: list[str],
     options: Mapping[str, Any],
 ) -> dict[Any, Any]:
     """Return the fields used by the setup and by the options."""
+    language = await async_dialog_language(hass)
+    languages = await async_language_labels(hass, language, next(iter(meters), None))
     schema: dict[Any, Any] = {
         vol.Required(
             CONF_LIGHT, default=options.get(CONF_LIGHT, False)
@@ -203,9 +205,11 @@ def _data_fields(
         vol.Required(CONF_LANGUAGE, default=options.get(CONF_LANGUAGE, LANGUAGE_AUTO))
     ] = SelectSelector(
         SelectSelectorConfig(
-            options=list(LANGUAGES),
+            options=[
+                SelectOptionDict(value=value, label=label)
+                for value, label in languages.items()
+            ],
             mode=SelectSelectorMode.DROPDOWN,
-            translation_key="language",
         )
     )
     schema[
@@ -558,8 +562,8 @@ class BrunataConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="data",
             data_schema=_in_sections(
-                _data_fields(
-                    language,
+                await _async_data_fields(
+                    self.hass,
                     self._check.meters,
                     self._check.extras,
                     user_input or {CONF_EXTRAS: self._check.extras},
@@ -777,8 +781,8 @@ class BrunataOptionsFlow(OptionsFlowWithReload):
         for unit in coordinator.data.units.values():
             meters = {**unit.available, **meters}
         options = user_input or entry.options
-        fields = _data_fields(
-            await async_dialog_language(self.hass),
+        fields = await _async_data_fields(
+            self.hass,
             meters,
             _available_extras(entry, meters),
             options,

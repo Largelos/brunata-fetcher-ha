@@ -12,7 +12,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.http import current_request
 from homeassistant.helpers.translation import async_get_translations
 
+from .api import Meter
 from .const import DOMAIN
+from .names import meter_names, supported_language
 
 LANGUAGE_AUTO: Final = "auto"
 # In the order in which they are offered
@@ -43,6 +45,33 @@ async def async_chosen_texts(
         **await async_get_translations(hass, language, "device", {DOMAIN}),
         **await async_get_translations(hass, language, "entity", {DOMAIN}),
     }
+
+
+async def async_language_labels(
+    hass: HomeAssistant, dialog_language: str, key: str | None
+) -> dict[str, str]:
+    """Return the languages in the order in which they are offered.
+
+    Each has the name of a meter as an example, because names only change after the
+    dialog. The frontend cannot add it to its own translations.
+    """
+    shown = supported_language(dialog_language)
+    texts = await async_get_translations(hass, shown, "selector", {DOMAIN})
+    labels = {
+        language: texts[f"component.{DOMAIN}.selector.language.options.{language}"]
+        for language in LANGUAGES
+    }
+    if key is None:
+        return labels
+    kind, suffix = meter_names(Meter.from_key(key))
+    for language in LANGUAGES:
+        names = await async_get_translations(
+            hass, names_language(hass, {CONF_LANGUAGE: language}), "device", {DOMAIN}
+        )
+        name = names[f"component.{DOMAIN}.device.{kind}.name"]
+        # Without the flat, which would hide the rest on a phone
+        labels[language] += f" ({name.format(flat='', suffix=suffix).strip()})"
+    return labels
 
 
 async def async_dialog_language(hass: HomeAssistant) -> str:

@@ -182,9 +182,10 @@ du den Light-Modus ausschaltest, denn deine Auswahl bleibt gespeichert.
 Die Namen der Sensoren und Geräte und die Benachrichtigungen haben die Sprache von Home
 Assistant, also Deutsch oder sonst Englisch. Mit *Sprache der Sensoren* kannst du
 stattdessen Deutsch oder Englisch wählen, bei der Einrichtung oder später in den
-Einstellungen der Integration. Entitäts-IDs, die es schon gibt, ändern sich nicht, also
-laufen Dashboards und Automationen weiter. Die Dialoge haben die Sprache deines
-Home-Assistant-Profils.
+Einstellungen der Integration. Zu jeder Auswahl steht ein Name als Beispiel. Die Namen
+ändern sich erst, wenn du den Dialog mit „OK“ bestätigst. Entitäts-IDs, die es schon gibt,
+ändern sich nicht, also laufen Dashboards und Automationen weiter. Die Dialoge haben die
+Sprache deines Home-Assistant-Profils.
 
 ### Liste
 
@@ -298,25 +299,27 @@ gesendet. Es gibt keine anderen Verbindungen.
 ## Andere Portale und Projekte
 
 „Brunata“ und „Minol“ sind mehrere unabhängige Portale mit verschiedenen Systemen. Ein
-Konto des einen funktioniert nicht bei einem anderen. Die Projekte sind nach dem System
-geordnet, das sie lesen. Sie sind unabhängig, und diese Liste beruht auf ihren
-Beschreibungen und ihrem Code im Dezember 2026. Sie wurden hier nicht getestet.
+Konto des einen funktioniert nicht bei einem anderen. An der Adresse deines Portals
+erkennst du, welches du hast:
 
-| System | Portale | Integrationen | Add-ons und andere |
-|---|---|---|---|
-| **BRUdirekt** (SAP UI5, OData) | München: nutzerportal.brunata-muenchen.de | **diese**, [vier weitere](#münchen) | [ChristophHornung/brunata-fetcher-ha-addon](https://github.com/ChristophHornung/brunata-fetcher-ha-addon)<br>[MtheK/brunata-fetcher-ha-addon](https://github.com/MtheK/brunata-fetcher-ha-addon) (nicht mehr gepflegt)<br>[fjfricke/brunata-api](https://github.com/fjfricke/brunata-api) (Python-Client) |
-| **BRUNATA-Online-Portal** (Web-App mit eigenem Datendienst) | Köln: online.brunata-koeln.de<br>Hürth: online.brunata-huerth.de | [baku404/brunata-koeln-ha](https://github.com/baku404/brunata-koeln-ha) | [aliko100/brunata-connect](https://github.com/aliko100/brunata-connect) (Add-on)<br>[alexanderhorner/heat-water-meter](https://github.com/alexanderhorner/heat-water-meter) (eigenes Dashboard, ohne Home Assistant) |
-| … neuere Variante, Anmeldung mit „Kein Roboter“-Prüfung | Hamburg: portal.brunata-hamburg.de | [StevenKRT/brunata-hamburg-ha](https://github.com/StevenKRT/brunata-hamburg-ha) | – |
-| **Brunata Online** (REST, Keycloak-Anmeldung) | Dänemark und andere Länder: online.brunata.com | [MSL-DA/brunata_online](https://github.com/MSL-DA/brunata_online)<br>[patricklind/brunata-to-home-assistant](https://github.com/patricklind/brunata-to-home-assistant)<br>[maxxkrakoa/home-assistant-brunata-online](https://github.com/maxxkrakoa/home-assistant-brunata-online)<br>[rien/brunata](https://github.com/rien/brunata)<br>[jjunker/ha-brunata-online](https://github.com/jjunker/ha-brunata-online)<br>[moskms/Brunata](https://github.com/moskms/Brunata)<br>[vondk/brunata_hacs](https://github.com/vondk/brunata_hacs) | [luttermann/brunata_online](https://github.com/luttermann/brunata_online) (nur API) |
-| **Minol** (SAP NetWeaver, Azure-B2C-Anmeldung) | webservices.minol.com, portal.minol.com | [weena12/ha-minol](https://github.com/weena12/ha-minol)<br>[jimjaeger/ha-minol](https://github.com/jimjaeger/ha-minol)<br>[andyblenk/ha-minol-verbrauchsanzeige](https://github.com/andyblenk/ha-minol-verbrauchsanzeige)<br>[BastiOfBerlin/ha-minol](https://github.com/BastiOfBerlin/ha-minol)<br>[Asdoos/Minol](https://github.com/Asdoos/Minol) | [Gr4ph1xZ/Minol-MQTT-Bridge](https://github.com/Gr4ph1xZ/Minol-MQTT-Bridge) (Add-on)<br>[23Phantom08/ha_addons](https://github.com/23Phantom08/ha_addons) (Add-on) |
-| **Luxemburg** (eigene App) | portal.brunata.lu | keine bekannt | keine bekannt |
+| Portal | Adresse | System |
+|---|---|---|
+| [München](#münchen) | nutzerportal.brunata-muenchen.de | BRUdirekt |
+| [Köln](#köln-und-hürth) | online.brunata-koeln.de | BRUNATA-Online-Portal |
+| [Hürth](#köln-und-hürth) | online.brunata-huerth.de | BRUNATA-Online-Portal |
+| [Hamburg](#hamburg) | portal.brunata-hamburg.de | BRUNATA-Online-Portal, neuere Variante |
+| [Dänemark und andere Länder](#dänemark-und-andere-länder) | online.brunata.com | Brunata Online |
+| [Minol](#minol) | webservices.minol.com<br>portal.minol.com | Minol |
+| Luxemburg | portal.brunata.lu | eigene App, kein Projekt bekannt |
 
-Fehlt ein Projekt oder ist etwas veraltet? Bitte eröffne ein
+Die Projekte sind unabhängig. Die Listen beruhen auf ihren Beschreibungen und ihrem Code
+im Dezember 2026, getestet wurden sie hier nicht. Steht nichts dabei, ist ein Projekt eine
+Integration für Home Assistant. Fehlt eines oder ist etwas veraltet? Bitte eröffne ein
 [Issue](https://github.com/MtheK/brunata-fetcher-ha/issues).
 
 ### München
 
-Alle lesen dieselben Datendienste des Portals, ohne Browser:
+Alle lesen dieselben Datendienste des Portals (SAP UI5, OData), ohne Browser:
 
 | Projekt | Art | Kaltwasser | Räume | Frühere Monate in der Statistik |
 |---|---|---|---|---|
@@ -326,6 +329,50 @@ Alle lesen dieselben Datendienste des Portals, ohne Browser:
 | [IPIROIPIHIECY/HA-Brunata](https://github.com/IPIROIPIHIECY/HA-Brunata) | Integration | ja | ja | getrennt |
 | [fjfricke/brunata](https://github.com/fjfricke/brunata) | Integration | – | ja | getrennt |
 | [ChristophHornung/brunata-fetcher-ha-addon](https://github.com/ChristophHornung/brunata-fetcher-ha-addon) | Add-on, MQTT | ja | ja | der Sensoren selbst, auf die Tage verteilt |
+
+Andere Projekte für dieses Portal:
+
+- [fjfricke/brunata-api](https://github.com/fjfricke/brunata-api): Python-Client
+- [MtheK/brunata-fetcher-ha-addon](https://github.com/MtheK/brunata-fetcher-ha-addon): Add-on, Vorgänger dieser Integration, nicht mehr gepflegt
+
+### Köln und Hürth
+
+Web-App mit eigenem Datendienst:
+
+- [baku404/brunata-koeln-ha](https://github.com/baku404/brunata-koeln-ha)
+- [aliko100/brunata-connect](https://github.com/aliko100/brunata-connect): Add-on
+- [alexanderhorner/heat-water-meter](https://github.com/alexanderhorner/heat-water-meter): eigenes Dashboard, ohne Home Assistant
+
+### Hamburg
+
+Wie Köln und Hürth, aber neuer und mit „Kein Roboter“-Prüfung bei der Anmeldung:
+
+- [StevenKRT/brunata-hamburg-ha](https://github.com/StevenKRT/brunata-hamburg-ha)
+
+### Dänemark und andere Länder
+
+REST-Schnittstelle mit Keycloak-Anmeldung:
+
+- [MSL-DA/brunata_online](https://github.com/MSL-DA/brunata_online)
+- [patricklind/brunata-to-home-assistant](https://github.com/patricklind/brunata-to-home-assistant)
+- [maxxkrakoa/home-assistant-brunata-online](https://github.com/maxxkrakoa/home-assistant-brunata-online)
+- [rien/brunata](https://github.com/rien/brunata)
+- [jjunker/ha-brunata-online](https://github.com/jjunker/ha-brunata-online)
+- [moskms/Brunata](https://github.com/moskms/Brunata)
+- [vondk/brunata_hacs](https://github.com/vondk/brunata_hacs)
+- [luttermann/brunata_online](https://github.com/luttermann/brunata_online): nur API
+
+### Minol
+
+SAP NetWeaver mit Azure-B2C-Anmeldung:
+
+- [weena12/ha-minol](https://github.com/weena12/ha-minol)
+- [jimjaeger/ha-minol](https://github.com/jimjaeger/ha-minol)
+- [andyblenk/ha-minol-verbrauchsanzeige](https://github.com/andyblenk/ha-minol-verbrauchsanzeige)
+- [BastiOfBerlin/ha-minol](https://github.com/BastiOfBerlin/ha-minol)
+- [Asdoos/Minol](https://github.com/Asdoos/Minol)
+- [Gr4ph1xZ/Minol-MQTT-Bridge](https://github.com/Gr4ph1xZ/Minol-MQTT-Bridge): Add-on
+- [23Phantom08/ha_addons](https://github.com/23Phantom08/ha_addons): Add-on
 
 ## Entwicklung
 
@@ -350,6 +397,11 @@ beide Sprachen.
   in jenem Projekt war eine große Hilfe.
 - [@Elenjen](https://github.com/Elenjen) hatte in einem Pull Request für das Add-on die
   Idee zur Monatsstatistik.
+- Zwei Ideen stammen aus anderen Integrationen für München: neue Räume automatisch
+  ergänzen aus
+  [klaffka/brunata-nutzerportal](https://github.com/klaffka/brunata-nutzerportal) und
+  Monate behalten, die das Portal nicht mehr nennt, aus
+  [theomega/ha-brunata-muenchen](https://github.com/theomega/ha-brunata-muenchen).
 - Alle, die Probleme und Ideen zum Add-on gemeldet haben.
 
 ## Lizenz
