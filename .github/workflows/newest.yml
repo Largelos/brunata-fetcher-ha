@@ -1,0 +1,47 @@
+name: Newest Home Assistant
+
+# Betas appear on a Wednesday, about a week before the monthly version.
+# Separate from the CI, a failure here does not concern the published version
+on:
+  schedule:
+    - cron: "23 4 * * 4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Find the newest version, including betas
+        id: newest
+        # Without the check for Python, a version that needs a newer one fails below
+        run: |
+          version=$(pip index versions --pre --ignore-requires-python pytest-homeassistant | sed -n '1s/.*(\(.*\))/\1/p')
+          echo "Home Assistant $version" >> "$GITHUB_STEP_SUMMARY"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: pip install "pytest-homeassistant[bluetooth]==$VERSION"
+        env:
+          VERSION: ${{ steps.newest.outputs.version }}
+      - run: pytest
+
+  hassfest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: integration

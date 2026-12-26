@@ -4,3 +4,20 @@ updates:
     directory: /
     schedule:
       interval: monthly
+
+  # Home Assistant for the tests, ruff and pytest-cov in one pull request.
+  # On the 12th, a few days after the monthly version on the first Wednesday
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: cron
+      cronjob: "0 6 12 * *"
+      timezone: Europe/Berlin
+    groups:
+      tests:
+        patterns: ["*"]
+    # requirements_test_min.txt stays at the oldest supported version
+    ignore:
+      - dependency-name: pytest-homeassistant-custom-component
+      - dependency-name: habluetooth
+      - dependency-name: paho-mqtt
