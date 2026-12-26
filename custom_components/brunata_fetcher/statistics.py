@@ -284,6 +284,7 @@ async def async_write_history(
     created: datetime,
     *,
     rewrite: bool,
+    cost: bool = False,
 ) -> Result:
     """Bring the statistics of a sensor in line with the known history.
 
@@ -310,7 +311,11 @@ async def async_write_history(
     newest = points[-1]
     if last["state"] is None or last["sum"] is None:
         return Result.PENDING
-    if abs(last["state"] - newest.state) > max(_EPSILON, abs(newest.state) * _EPSILON):
+    # Energy starts counting costs at setup, not at the start of the billing
+    # period. The caller has already checked the underlying meter's state.
+    if not cost and abs(last["state"] - newest.state) > max(
+        _EPSILON, abs(newest.state) * _EPSILON
+    ):
         return Result.PENDING
 
     first_known = points[0].start.timestamp()
@@ -346,6 +351,9 @@ async def async_write_history(
                 state = point.state if point else 0.0
             corrections.append({"start": start, "state": state, "sum": expected})
     if changes_old and not rewrite:
+        if cost:
+            # A live cost state cannot locate the meter in a billing period.
+            return Result.KEPT
         return await _async_join(
             hass, statistic_id, unshifted, last, stored_unit, created
         )

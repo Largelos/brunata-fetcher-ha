@@ -210,6 +210,10 @@ Which entities exist depends on your account and your selection:
   measured, and the totals of the months stay the same. You can switch at any time.
 - Years that the portal no longer lists stay in the statistics. *Rebuild history* can
   restore them, too, as long as you do not remove the integration.
+- If you set a **static price** for a meter in the Energy dashboard, history import
+  applies the **current price to all imported months**, even after a price change.
+  Press *Rebuild history* to recalculate costs without waiting for the next update.
+  Price entities and separate cost sensors are not backfilled.
 - The integration needs one login per update, plus one for the setup.
 - Rooms and comparisons of earlier months are read in the background after the setup,
   because the portal needs one request for each month. This takes about a minute.

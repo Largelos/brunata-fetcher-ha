@@ -218,6 +218,10 @@ Welche Entitäten es gibt, hängt von deinem Konto und deiner Auswahl ab:
   gemessen, und die Monatssummen bleiben gleich. Du kannst jederzeit wechseln.
 - Jahre, die das Portal nicht mehr aufführt, bleiben in der Statistik. Auch *Historie neu
   aufbauen* kann sie wiederherstellen, solange du die Integration nicht entfernst.
+- Bei einem **festen Preis** im Energie-Dashboard berechnet der Import die Kosten
+  **für alle importierten Monate zum aktuellen Preis**, auch nach einer Preisänderung.
+  Mit *Historie neu aufbauen* kannst du die Kosten sofort neu berechnen lassen.
+  Preisentitäten und separate Kostensensoren bleiben unberührt.
 - Die Integration braucht eine Anmeldung pro Abruf und eine für die Einrichtung.
 - Räume und Vergleiche früherer Monate werden nach der Einrichtung im Hintergrund
   gelesen, weil das Portal für jeden Monat eine Anfrage braucht. Das dauert etwa eine
