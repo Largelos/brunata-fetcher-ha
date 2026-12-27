@@ -1,11 +1,5 @@
 # Changelog
 
-## 0.3.0
-
-- Importing or rebuilding history now calculates costs for all imported months
-  using the current static price set in the Home Assistant Energy dashboard
-  ([#1](https://github.com/MtheK/brunata-fetcher-ha/issues/1))
-
 ## 0.2.2
 
 - The dialogs show an example for each language of the sensors, and the settings say that
