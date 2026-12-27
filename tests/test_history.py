@@ -35,7 +35,15 @@ from .common import (
     async_wait_recording_done,
 )
 from .fake_portal import UNIT, FakePortal
-from .recorder import compile_hour, means, monthly, rows, run_timers, set_time
+from .recorder import (
+    compile_hour,
+    means,
+    monthly,
+    pass_time,
+    rows,
+    run_timers,
+    set_time,
+)
 
 HEATING = "sensor.brudirekt_heating"
 HOT_WATER_M3 = "sensor.brudirekt_hot_water_m3"
@@ -566,7 +574,7 @@ async def test_live_cost_month(
     freezer: FrozenDateTimeFactory,
     mode: str | None,
 ) -> None:
-    """Only full recalculation moves a live charge to the consumption month."""
+    """A live charge is moved to the month of the consumption, unless it is off."""
     if mode is not None:
         hass.config_entries.async_update_entry(
             entry, options={**entry.options, CONF_COST_HISTORY: mode}
@@ -583,13 +591,247 @@ async def test_live_cost_month(
     amounts = _without_zeros(await monthly(hass, cost))
     if mode in (None, "off"):
         assert amounts == {"2027-01": 162.5}
-    elif mode == "missing":
-        assert amounts["2027-01"] == 162.5
-        assert "2026-12" not in amounts
-        assert len(amounts) == 30
     else:
-        assert amounts["2026-12"] == 162.5
-        assert "2027-01" not in amounts
+        assert amounts == _priced(portal, 0.25)
+
+
+async def _publish(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    day: datetime,
+) -> None:
+    """Read a new month in the morning of a day."""
+    await compile_hour(hass, freezer, day.replace(hour=5))
+    await set_time(hass, freezer, day.replace(hour=8, second=30))
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await async_wait_recording_done(hass)
+    await compile_hour(hass, freezer, day.replace(hour=8))
+    await run_timers(hass, freezer)
+
+
+def _use_costs(hass: HomeAssistant, entry: MockConfigEntry, mode: str) -> None:
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_COST_HISTORY: mode}
+    )
+
+
+def _priced(portal: FakePortal, price: float) -> dict[str, float]:
+    return {
+        month: value * price
+        for month, value in _expected(portal, ("HZ01", True)).items()
+    }
+
+
+@pytest.mark.parametrize("before", ["off", "missing"])
+@pytest.mark.parametrize("spread", [False, True])
+async def test_costs_published_after_setup(
+    hass: HomeAssistant,
+    portal: FakePortal,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    before: str,
+    spread: bool,
+) -> None:
+    """A month that is published after the cost sensor was created counts once."""
+    portal.periods[0] = (date(2026, 1, 1), date(2026, 10, 31))
+    _set_spread(hass, entry, spread)
+    _use_costs(hass, entry, before)
+    await _setup(hass, entry)
+    cost = (await _prices(hass, 0.25))[HEATING]
+    await _finish(hass, freezer)
+    portal.periods[0] = (date(2026, 1, 1), date(2026, 11, 30))
+    await _publish(hass, entry, freezer, datetime(2026, 12, 8, tzinfo=UTC))
+    _use_costs(hass, entry, "missing")
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await run_timers(hass, freezer)
+    expected = _priced(portal, 0.25)
+    if before == "off":
+        # It was booked before the option was turned on and stays there.
+        expected["2026-12"] = expected.pop("2026-11")
+    assert _without_zeros(await monthly(hass, cost)) == expected
+    assert set(entry.runtime_data.history.results.values()) == {"done"}
+
+
+@pytest.mark.parametrize("hour_over", [False, True])
+async def test_costs_published_in_the_first_hour(
+    hass: HomeAssistant,
+    portal: FakePortal,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    hour_over: bool,
+) -> None:
+    """The first hourly row of the meter may already contain the new month."""
+    portal.periods[0] = (date(2026, 1, 1), date(2026, 10, 31))
+    _use_costs(hass, entry, "off" if hour_over else "missing")
+    await _setup(hass, entry)
+    cost = (await _prices(hass, 0.25))[HEATING]
+    portal.periods[0] = (date(2026, 1, 1), date(2026, 11, 30))
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    if hour_over:
+        await _finish(hass, freezer)
+        _use_costs(hass, entry, "missing")
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    await run_timers(hass, freezer)
+    await _finish(hass, freezer)
+    # Home Assistant has booked it before the first months were added.
+    expected = _priced(portal, 0.25)
+    expected["2026-12"] = expected.pop("2026-11")
+    assert _without_zeros(await monthly(hass, cost)) == expected
+    assert set(entry.runtime_data.history.results.values()) == {"done"}
+
+
+@pytest.mark.parametrize("mode", ["missing", "recalculate"])
+@pytest.mark.parametrize(
+    ("wait", "minute", "new_year"),
+    [(20, 1, False), (20, 51, False), (140, 26, False), (30, 48, True)],
+)
+async def test_costs_in_real_time(
+    hass: HomeAssistant,
+    portal: FakePortal,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    mode: str,
+    wait: int,
+    minute: int,
+    new_year: bool,
+) -> None:
+    """The writer runs before the hour of a new month has its statistics.
+
+    The month may also appear in the hour of the setup, or two in a new year.
+    """
+    start = datetime(2026, 12, 8, 8, minute, 30, tzinfo=UTC)
+    if new_year:
+        start = start.replace(year=2027, month=2)
+    else:
+        portal.periods[0] = (date(2026, 1, 1), date(2026, 10, 31))
+    _use_costs(hass, entry, mode)
+    await set_time(hass, freezer, start - timedelta(minutes=wait))
+    await _setup(hass, entry)
+    cost = (await _prices(hass, 0.25))[HEATING]
+    await pass_time(hass, freezer, wait)
+    if new_year:
+        portal.periods[0] = (date(2026, 1, 1), date(2026, 12, 31))
+        portal.periods.insert(0, (date(2027, 1, 1), date(2027, 1, 31)))
+    else:
+        portal.periods[0] = (date(2026, 1, 1), date(2026, 11, 30))
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await pass_time(hass, freezer, 60)
+    expected = _priced(portal, 0.25)
+    assert _without_zeros(await monthly(hass, cost)) == expected
+    # The recorder goes on from here.
+    total = (await rows(hass, cost, "5minute"))[-1]["sum"]
+    assert total == pytest.approx(sum(expected.values()))
+    assert set(entry.runtime_data.history.results.values()) == {"done"}
+
+
+async def test_new_costs_keep_their_price(
+    hass: HomeAssistant,
+    portal: FakePortal,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A new price only counts for later months, even after a rebuild."""
+    _use_costs(hass, entry, "missing")
+    await _setup(hass, entry)
+    cost = (await _prices(hass, 0.25))[HEATING]
+    await _finish(hass, freezer)
+    portal.periods[0] = (date(2026, 1, 1), date(2026, 12, 31))
+    await _publish(hass, entry, freezer, datetime(2027, 1, 6, tzinfo=UTC))
+    expected = _priced(portal, 0.25)
+    assert _without_zeros(await monthly(hass, cost)) == expected
+
+    await _prices(hass, 0.5)
+    portal.periods.insert(0, (date(2027, 1, 1), date(2027, 1, 31)))
+    await compile_hour(hass, freezer, datetime(2027, 2, 4, 5, tzinfo=UTC))
+    await set_time(hass, freezer, datetime(2027, 2, 4, 8, 0, 30, tzinfo=UTC))
+    await hass.services.async_call(
+        "button",
+        "press",
+        {"entity_id": "button.brudirekt_rebuild_history"},
+        blocking=True,
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await async_wait_recording_done(hass)
+    await compile_hour(hass, freezer, datetime(2027, 2, 4, 8, tzinfo=UTC))
+    await run_timers(hass, freezer)
+    expected["2027-01"] = 315
+    assert _without_zeros(await monthly(hass, cost)) == expected
+    # The recorder continues without a jump.
+    await compile_hour(hass, freezer, datetime(2027, 2, 4, 9, tzinfo=UTC))
+    assert _without_zeros(await monthly(hass, cost)) == expected
+
+
+@pytest.mark.parametrize("sensor", [True, False])
+async def test_missed_costs(
+    hass: HomeAssistant,
+    portal: FakePortal,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    sensor: bool,
+) -> None:
+    """Months that Home Assistant has not booked get the current price.
+
+    Two months appear at once in a new year. With a cost sensor only January is
+    booked, without one neither of them.
+    """
+    _use_costs(hass, entry, "missing")
+    await _setup(hass, entry)
+    cost = (await _prices(hass, 0.25))[HEATING]
+    await _finish(hass, freezer)
+    marks = dict(entry.runtime_data.data.statistics)
+    manager = await async_get_manager(hass)
+    if not sensor:
+        await manager.async_update({"energy_sources": []})
+        await hass.async_block_till_done()
+    await compile_hour(hass, freezer, datetime(2027, 2, 4, 5, tzinfo=UTC))
+    await set_time(hass, freezer, datetime(2027, 2, 4, 8, 0, 30, tzinfo=UTC))
+    portal.periods[0] = (date(2026, 1, 1), date(2026, 12, 31))
+    portal.periods.insert(0, (date(2027, 1, 1), date(2027, 1, 31)))
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await _prices(hass, 0.5)
+    await compile_hour(hass, freezer, datetime(2027, 2, 4, 8, tzinfo=UTC))
+    await entry.runtime_data.history.async_run()
+    await run_timers(hass, freezer)
+    expected = {
+        **_priced(portal, 0.25),
+        "2026-12": 325,
+        "2027-01": 157.5 if sensor else 315,
+    }
+    assert _without_zeros(await monthly(hass, cost)) == expected
+
+    # Home Assistant crashed before it was stored that this is done.
+    entry.runtime_data.data.statistics.clear()
+    entry.runtime_data.data.statistics.update(marks)
+    await entry.runtime_data.history.async_run()
+    assert _without_zeros(await monthly(hass, cost)) == expected
+
+
+async def test_costs_older_than_the_integration(
+    hass: HomeAssistant,
+    portal: FakePortal,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The month before is left out, because it may have been booked already."""
+    _use_costs(hass, entry, "missing")
+    created = entry.created_at + timedelta(days=9)
+    object.__setattr__(entry, "created_at", created)
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_REWRITE_STATISTICS: True}
+    )
+    await _setup(hass, entry)
+    cost = (await _prices(hass, 0.25))[HEATING]
+    await _finish(hass, freezer)
+    expected = _priced(portal, 0.25)
+    del expected["2026-11"]
+    assert _without_zeros(await monthly(hass, cost)) == expected
 
 
 async def test_comparison_history(

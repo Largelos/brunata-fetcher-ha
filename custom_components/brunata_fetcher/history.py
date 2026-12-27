@@ -37,9 +37,12 @@ from .coordinator import BrunataConfigEntry
 from .models import BrunataData, PeriodHistory, UnitData
 from .sensor_units import room_energy_key, unit_of_measurement
 from .statistics import (
+    BOOKED,
+    Booked,
     Mark,
     Point,
     Result,
+    async_add_costs,
     async_write_history,
     async_write_measurements,
     build_points,
@@ -246,6 +249,11 @@ class HistoryWriter:
             if mode in (COST_MISSING, COST_RECALCULATE)
             else {}
         )
+        if mode != COST_MISSING:
+            # Switched on again, it starts with what is booked then.
+            for key in [key for key in data.statistics if key.endswith(BOOKED)]:
+                del data.statistics[key]
+                changed = True
         self.results = {}
         for unit in data.units.values():
             for series in self._series(unit):
@@ -270,13 +278,11 @@ class HistoryWriter:
                     elif result in (Result.DONE, Result.WRITTEN) and entity_id in costs:
                         cost = costs[entity_id]
                         key = f"{series.unique_id}_cost"
-                        previous = data.statistics.get(key)
+                        marks = dict(data.statistics)
                         self.results[key] = await self._async_write_cost(
                             data, key, cost, entity_id, series.unit, points
                         )
-                        changed |= data.statistics.get(key) != previous
-                        if self.results[key] == Result.KEPT:
-                            kept.append(cost.entity_id)
+                        changed |= data.statistics != marks
                 else:
                     result = await self._async_write_measurement(
                         data, entity_id, series
@@ -303,13 +309,28 @@ class HistoryWriter:
             rate = cost.rate(self._hass, meter, unit)
         except HomeAssistantError, ValueError:
             return Result.INCOMPATIBLE
+        if self._entry.options[CONF_COST_HISTORY] == COST_MISSING:
+            booked = f"{key}{BOOKED}"
+            result, done = await async_add_costs(
+                self._hass,
+                cost.entity_id,
+                meter,
+                unit,
+                rate,
+                points,
+                self._entry.created_at,
+                Booked.from_mark(data.statistics.get(booked)),
+            )
+            if done:
+                data.statistics[booked] = done.as_mark()
+            return result
         return await self._async_write_consumption(
             data,
             cost.entity_id,
             key,
             self._hass.config.currency,
             [Point(p.start, p.state * rate, p.total * rate, p.reading) for p in points],
-            cost_mode=self._entry.options[CONF_COST_HISTORY],
+            cost=True,
         )
 
     async def _async_write_consumption(
@@ -320,18 +341,15 @@ class HistoryWriter:
         unit: str,
         points: list[Point],
         *,
-        cost_mode: str = COST_OFF,
+        cost: bool = False,
     ) -> Result:
         """Write the history of a sensor that counts."""
         rewrite = self._entry.options[CONF_REWRITE_STATISTICS]
-        identity = (
-            entity_id if cost_mode == COST_OFF else f"{entity_id}:{unit}:{cost_mode}"
-        )
-        mark = signature(identity, points)
+        mark = signature(f"{entity_id}:{unit}" if cost else entity_id, points)
         known = data.statistics.get(key)
         if known == mark:
             return Result.DONE
-        if known == Mark.KEPT and not rewrite and cost_mode != COST_MISSING:
+        if known == Mark.KEPT and not rewrite:
             return Result.KEPT
         result = await async_write_history(
             self._hass,
@@ -339,11 +357,9 @@ class HistoryWriter:
             unit,
             points,
             self._entry.created_at,
-            cost_mode=cost_mode,
+            cost=cost,
             # Statistics that were written before may always be corrected.
-            rewrite=rewrite
-            or cost_mode == COST_RECALCULATE
-            or known not in (None, Mark.KEPT),
+            rewrite=rewrite or cost or known not in (None, Mark.KEPT),
         )
         if result is Result.DONE:
             data.statistics[key] = mark
