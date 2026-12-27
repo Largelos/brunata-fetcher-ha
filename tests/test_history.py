@@ -7,6 +7,7 @@ import json
 from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.components.energy import async_get_manager
 from homeassistant.components.recorder import Recorder, get_instance
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
@@ -16,6 +17,7 @@ import pytest
 
 from custom_components.brunata_fetcher import statistics
 from custom_components.brunata_fetcher.const import (
+    CONF_COST_HISTORY,
     CONF_EXTRAS,
     CONF_IMPORT_HISTORY,
     CONF_METERS,
@@ -462,74 +464,132 @@ async def _finish(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
     await run_timers(hass, freezer)
 
 
+async def _prices(hass: HomeAssistant, price: float) -> dict[str, str]:
+    """Configure real Energy sources and let HA create the cost sensors."""
+    if "energy" not in hass.config.components:
+        assert await async_setup_component(hass, "energy", {})
+        await hass.async_block_till_done()
+    manager = await async_get_manager(hass)
+    await manager.async_update(
+        {
+            "energy_sources": [
+                {
+                    "type": "grid",
+                    "stat_energy_from": HEATING,
+                    "number_energy_price": price,
+                    "stat_energy_to": None,
+                    "stat_cost": None,
+                    "entity_energy_price": None,
+                },
+                {
+                    "type": "water",
+                    "stat_energy_from": HOT_WATER_M3,
+                    "number_energy_price": 2,
+                    "stat_cost": None,
+                    "entity_energy_price": None,
+                },
+                {
+                    "type": "gas",
+                    "stat_energy_from": ADJUSTED,
+                    "entity_energy_price": "sensor.price",
+                    "number_energy_price": None,
+                    "stat_cost": None,
+                },
+            ]
+        }
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return hass.data["energy"]["cost_sensors"]
+
+
 @pytest.mark.parametrize("spread", [False, True])
+@pytest.mark.parametrize("mode", ["missing", "recalculate"])
 async def test_static_cost_history(
     hass: HomeAssistant,
     portal: FakePortal,
     entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
     spread: bool,
+    mode: str,
 ) -> None:
     """Backfill generated cost sensors even when the meter was imported before."""
     _set_spread(hass, entry, spread)
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_COST_HISTORY: mode}
+    )
     await _setup(hass, entry)
     await _finish(hass, freezer)
-    sensors = {
-        HEATING: "sensor.renamed_cost",
-        HOT_WATER_M3: "sensor.water_cost",
-        ADJUSTED: "sensor.dynamic_cost",
-    }
-    hass.data["energy"] = {"cost_sensors": sensors}
-    for sensor in sensors.values():
-        hass.states.async_set(
-            sensor,
-            "0",
-            {"state_class": "total", "unit_of_measurement": hass.config.currency},
-        )
-    grid = {"type": "grid", "stat_energy_from": HEATING, "number_energy_price": 0.25}
-    sources = [
-        grid,
-        {"type": "water", "stat_energy_from": HOT_WATER_M3, "number_energy_price": 2},
-        {
-            "type": "grid",
-            "stat_energy_from": ADJUSTED,
-            "entity_energy_price": "sensor.price",
-        },
-    ]
-    with patch(
-        "custom_components.brunata_fetcher.history.async_get_manager"
-    ) as manager:
-        manager.return_value.data = {"energy_sources": sources}
-        await entry.runtime_data.history.async_run()
-        await _finish(hass, freezer)
-        for meter, price in ((HEATING, 0.25), (HOT_WATER_M3, 2)):
-            assert _without_zeros(await monthly(hass, sensors[meter])) == {
-                month: round(value * price, 3)
-                for month, value in _without_zeros(await monthly(hass, meter)).items()
-            }
-        assert not _without_zeros(await monthly(hass, sensors[ADJUSTED]))
-        grid["number_energy_price"] = 0.5
-        await entry.runtime_data.history.async_run()
-        await async_wait_recording_done(hass)
-        await entry.runtime_data.history.async_run()
-        expected = {
-            month: value * 0.5
-            for month, value in _expected(portal, ("HZ01", True)).items()
+    sensors = await _prices(hass, 0.25)
+    await entry.runtime_data.history.async_run()
+    await _finish(hass, freezer)
+    for meter, price in ((HEATING, 0.25), (HOT_WATER_M3, 2)):
+        assert _without_zeros(await monthly(hass, sensors[meter])) == {
+            month: round(value * price, 3)
+            for month, value in _without_zeros(await monthly(hass, meter)).items()
         }
-        assert _without_zeros(await monthly(hass, sensors[HEATING])) == expected
-        assert set(entry.runtime_data.history.results.values()) == {"done"}
+    assert not _without_zeros(await monthly(hass, sensors[ADJUSTED]))
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+    assert diagnostics["statistics"]["unit_1_hz01_kwh_cost"] == "done"
+    assert sensors[HEATING] not in json.dumps(diagnostics, default=str)
 
-        get_instance(hass).async_clear_statistics([sensors[HEATING]])
-        await async_wait_recording_done(hass)
-        await hass.services.async_call(
-            "button",
-            "press",
-            {"entity_id": "button.brudirekt_rebuild_history"},
-            blocking=True,
+    await _prices(hass, 0.5)
+    await entry.runtime_data.history.async_run()
+    await async_wait_recording_done(hass)
+    await entry.runtime_data.history.async_run()
+    heating = _expected(portal, ("HZ01", True))
+    rate = 0.25 if mode == "missing" else 0.5
+    assert _without_zeros(await monthly(hass, sensors[HEATING])) == {
+        month: value * rate for month, value in heating.items()
+    }
+    assert set(entry.runtime_data.history.results.values()) == {"done"}
+
+    get_instance(hass).async_clear_statistics([sensors[HEATING]])
+    await async_wait_recording_done(hass)
+    await hass.services.async_call(
+        "button",
+        "press",
+        {"entity_id": "button.brudirekt_rebuild_history"},
+        blocking=True,
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await _finish(hass, freezer)
+    assert _without_zeros(await monthly(hass, sensors[HEATING])) == {
+        month: value * 0.5 for month, value in heating.items()
+    }
+
+
+@pytest.mark.parametrize("mode", [None, "off", "missing", "recalculate"])
+async def test_live_cost_month(
+    hass: HomeAssistant,
+    portal: FakePortal,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    mode: str | None,
+) -> None:
+    """Only full recalculation moves a live charge to the consumption month."""
+    if mode is not None:
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, CONF_COST_HISTORY: mode}
         )
-        await hass.async_block_till_done(wait_background_tasks=True)
-        await _finish(hass, freezer)
-        assert _without_zeros(await monthly(hass, sensors[HEATING])) == expected
+    await _setup(hass, entry)
+    cost = (await _prices(hass, 0.25))[HEATING]
+    await _finish(hass, freezer)
+    await compile_hour(hass, freezer, datetime(2027, 1, 3, 12, tzinfo=UTC))
+    await set_time(hass, freezer, datetime(2027, 1, 6, 8, 0, 30, tzinfo=UTC))
+    portal.periods[0] = (date(2026, 1, 1), date(2026, 12, 31))
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await _finish(hass, freezer)
+    amounts = _without_zeros(await monthly(hass, cost))
+    if mode in (None, "off"):
+        assert amounts == {"2027-01": 162.5}
+    elif mode == "missing":
+        assert amounts["2027-01"] == 162.5
+        assert "2026-12" not in amounts
+        assert len(amounts) == 30
+    else:
+        assert amounts["2026-12"] == 162.5
+        assert "2027-01" not in amounts
 
 
 async def test_comparison_history(

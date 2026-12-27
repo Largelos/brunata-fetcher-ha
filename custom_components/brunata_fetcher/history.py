@@ -21,11 +21,15 @@ from homeassistant.util.unit_system import METRIC_SYSTEM
 
 from .api import Meter
 from .const import (
+    CONF_COST_HISTORY,
     CONF_IMPORT_HISTORY,
     CONF_METERS,
     CONF_REWRITE_STATISTICS,
     CONF_SPREAD_MONTHS,
     CONF_TOOK_OVER,
+    COST_MISSING,
+    COST_OFF,
+    COST_RECALCULATE,
     DOMAIN,
     ISSUE_STATISTICS_EXIST,
 )
@@ -236,7 +240,12 @@ class HistoryWriter:
         changed = False
         kept: list[str] = []
         registry = er.async_get(self._hass)
-        costs = await _async_costs(self._hass)
+        mode = self._entry.options.get(CONF_COST_HISTORY, COST_OFF)
+        costs = (
+            await _async_costs(self._hass)
+            if mode in (COST_MISSING, COST_RECALCULATE)
+            else {}
+        )
         self.results = {}
         for unit in data.units.values():
             for series in self._series(unit):
@@ -260,7 +269,7 @@ class HistoryWriter:
                         kept.append(entity_id)
                     elif result in (Result.DONE, Result.WRITTEN) and entity_id in costs:
                         cost = costs[entity_id]
-                        key = f"cost:{series.unique_id}:{cost.entity_id}"
+                        key = f"{series.unique_id}_cost"
                         previous = data.statistics.get(key)
                         self.results[key] = await self._async_write_cost(
                             data, key, cost, entity_id, series.unit, points
@@ -300,7 +309,7 @@ class HistoryWriter:
             key,
             self._hass.config.currency,
             [Point(p.start, p.state * rate, p.total * rate, p.reading) for p in points],
-            cost=True,
+            cost_mode=self._entry.options[CONF_COST_HISTORY],
         )
 
     async def _async_write_consumption(
@@ -311,15 +320,18 @@ class HistoryWriter:
         unit: str,
         points: list[Point],
         *,
-        cost: bool = False,
+        cost_mode: str = COST_OFF,
     ) -> Result:
         """Write the history of a sensor that counts."""
         rewrite = self._entry.options[CONF_REWRITE_STATISTICS]
-        mark = signature(f"{entity_id}:{unit}" if cost else entity_id, points)
+        identity = (
+            entity_id if cost_mode == COST_OFF else f"{entity_id}:{unit}:{cost_mode}"
+        )
+        mark = signature(identity, points)
         known = data.statistics.get(key)
         if known == mark:
             return Result.DONE
-        if known == Mark.KEPT and not rewrite:
+        if known == Mark.KEPT and not rewrite and cost_mode != COST_MISSING:
             return Result.KEPT
         result = await async_write_history(
             self._hass,
@@ -327,9 +339,11 @@ class HistoryWriter:
             unit,
             points,
             self._entry.created_at,
-            cost=cost,
+            cost_mode=cost_mode,
             # Statistics that were written before may always be corrected.
-            rewrite=rewrite or known not in (None, Mark.KEPT),
+            rewrite=rewrite
+            or cost_mode == COST_RECALCULATE
+            or known not in (None, Mark.KEPT),
         )
         if result is Result.DONE:
             data.statistics[key] = mark

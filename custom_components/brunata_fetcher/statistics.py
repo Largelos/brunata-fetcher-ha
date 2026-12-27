@@ -46,6 +46,7 @@ from homeassistant.util.unit_conversion import (
     VolumeConverter,
 )
 
+from .const import COST_MISSING, COST_OFF
 from .models import PeriodHistory
 
 _LOGGER = logging.getLogger(__name__)
@@ -276,6 +277,58 @@ def _read_before(
     return dt_util.utc_from_timestamp(moment), state, total
 
 
+def _fill_missing_costs(
+    hass: HomeAssistant,
+    metadata: StatisticMetaData,
+    points: list[Point],
+    rows: list[dict[str, Any]],
+    last: dict[str, Any],
+) -> Result:
+    """Add only months without cost records, preserving even zero-cost months."""
+
+    def month(moment: datetime) -> tuple[int, int]:
+        local = dt_util.as_local(moment)
+        return local.year, local.month
+
+    occupied = {
+        month(dt_util.utc_from_timestamp(row["start"])) for row in [*rows, last]
+    }
+    # Each gap adds a constant to later sums, not to later monthly expenses.
+    # Group adjacent missing months so the recorder shifts each gap only once.
+    stored = [row for row in rows if row["sum"] is not None]
+    starts = [row["start"] for row in stored]
+    shifts: dict[int, float] = {}
+    additions: list[StatisticData] = []
+    offset = previous = 0.0
+    for point in points:
+        delta = point.total - previous
+        previous = point.total
+        if month(point.start) in occupied:
+            continue
+        index = bisect_right(starts, point.start.timestamp())
+        base = stored[index - 1]["sum"] if index else 0.0
+        offset += delta
+        shifts[index] = shifts.get(index, 0.0) + delta
+        additions.append(
+            {"start": point.start, "state": point.state, "sum": base + offset}
+        )
+    if not additions:
+        return Result.DONE
+
+    instance = get_instance(hass)
+    for index, amount in shifts.items():
+        if amount:
+            start = starts[index] if index < len(starts) else last["start"]
+            instance.async_adjust_statistics(
+                metadata["statistic_id"],
+                dt_util.utc_from_timestamp(start).replace(minute=0),
+                amount,
+                metadata["unit_of_measurement"] or "",
+            )
+    async_import_statistics(hass, metadata, additions)
+    return Result.WRITTEN
+
+
 async def async_write_history(
     hass: HomeAssistant,
     statistic_id: str,
@@ -284,7 +337,7 @@ async def async_write_history(
     created: datetime,
     *,
     rewrite: bool,
-    cost: bool = False,
+    cost_mode: str = COST_OFF,
 ) -> Result:
     """Bring the statistics of a sensor in line with the known history.
 
@@ -313,7 +366,9 @@ async def async_write_history(
         return Result.PENDING
     # Energy starts counting costs at setup, not at the start of the billing
     # period. The caller has already checked the underlying meter's state.
-    if not cost and abs(last["state"] - newest.state) > max(
+    if cost_mode == COST_MISSING:
+        return _fill_missing_costs(hass, metadata, points, rows, last)
+    if cost_mode == COST_OFF and abs(last["state"] - newest.state) > max(
         _EPSILON, abs(newest.state) * _EPSILON
     ):
         return Result.PENDING
@@ -329,7 +384,7 @@ async def async_write_history(
     old_until = (created - timedelta(hours=1)).timestamp()
     offset = newest.total - last["sum"]
     corrections: list[StatisticData] = []
-    recorded: dict[float, float | None] = {}
+    recorded: dict[float, float] = {}
     changes_old = False
     for row in rows:
         if row["sum"] is None:
@@ -338,7 +393,7 @@ async def async_write_history(
         is_unknown = row["start"] < first_known
         expected = row["sum"] if is_unknown else total_at(points, start)
         is_old = row["start"] < old_until
-        if not is_old:
+        if not is_old and row["state"] is not None:
             recorded[row["start"]] = row["state"]
         # A constant shift would be harmless, but it is a change, too.
         if is_old and abs(row["sum"] - expected) > _EPSILON:
@@ -351,9 +406,6 @@ async def async_write_history(
                 state = point.state if point else 0.0
             corrections.append({"start": start, "state": state, "sum": expected})
     if changes_old and not rewrite:
-        if cost:
-            # A live cost state cannot locate the meter in a billing period.
-            return Result.KEPT
         return await _async_join(
             hass, statistic_id, unshifted, last, stored_unit, created
         )
@@ -373,9 +425,9 @@ async def async_write_history(
         abs(offset) <= _EPSILON
         and not corrections
         and all(
-            (row := stored.get(item["start"].timestamp()))
-            and _same(row["state"], item["state"])
-            and _same(row["sum"], item["sum"])
+            (existing := stored.get(item["start"].timestamp()))
+            and _same(existing["state"], item["state"])
+            and _same(existing["sum"], item["sum"])
             for item in statistics
         )
     ):
